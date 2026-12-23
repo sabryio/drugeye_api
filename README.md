@@ -322,6 +322,50 @@ Rust specifics: `reqwest` encodes spaces in query URLs as `+` (for example
 uses HTTP by default and only calls `danger_accept_invalid_certs(!verify_tls)`
 when HTTPS is configured, same as the Python client.
 
+## Desktop app (Tauri 2 + React 19)
+
+`app/` is a Windows-native Fluent desktop explorer built on the same
+`drugeye-api` Rust crate. It combines Tauri 2, React 19, headless
+`@ui-sdk/react` / `@ui-sdk/core` components styled with custom CSS, and typed
+Rust ↔ TypeScript IPC through `@sabryio/orpc-tauri` with oRPC beta packages
+(`2.0.0-beta.55`). The existing Python and Rust clients above are unchanged and
+the desktop backend calls them through the Rust library API.
+
+```powershell
+cd app
+bun install          # Bun; .npmrc maps @jsr to https://npm.jsr.io
+bun run typecheck    # tsc --noEmit
+bun run build        # typecheck + production Vite bundle
+bun run tauri dev    # desktop window with Vite hot reload
+bun run tauri build
+```
+
+- **Search** - all six observed submit buttons (`search`, `ex`, `g`, `p`, `ph`,
+  `help`) with per-mode guidance, example chips, recent searches, and `Ctrl+K`
+  focus.
+- **Results + Inspector** - keyboard-navigable result listbox beside tabbed
+  **Overview**, **Similars**, **Alternatives**, and **Image** panels. Each tab
+  lazy-loads and caches its Rust command result; loading, empty, and error
+  states are rendered inline with retry actions.
+- **Overview** - catalog facts, full `gi.aspx` details (`passed=` key derived
+  from `more_title` when present), and copyable record endpoints.
+- **Similars / Alternatives** - generic lists from `?gname=<code>geno` and
+  `?gname=<code>alto` using the existing fresh-session retry logic.
+- **Image** - preview with source fallback, optional "Check file exists" HEAD
+  probe, and copyable image URLs (no external opener plugin).
+- **Theme** - light/dark Fluent tokens persisted in `localStorage`
+  (`drugeye.theme`), with Mica-like backdrop, rounded cards, and Segoe UI
+  Variable typography.
+
+IPC routes match the Tauri command names (`search`, `get_details`,
+`get_similars`, `get_alternatives`, `get_image_info`, `runtime_info`) with an
+`{ input: ... }` envelope. `RequestsDrugCatalog` is not thread-safe, so
+`AppState` serializes calls through `tokio::sync::Mutex<Option<DrugEyeClient>>`
+and initializes the client lazily. Domain errors cross IPC as
+`{ defined, code, message, data }` with `INVALID_INPUT`, `INVALID_URL`,
+`MISSING_VIEWSTATE`, and `UPSTREAM`, matching the oRPC contract and error
+converter. See `app/README.md` for file-level architecture.
+
 ## Project layout
 
 ```
@@ -343,6 +387,10 @@ rust/src/
   infrastructure/       # settings, HTTP transport, HTML parser, gateway
   factory.rs, client.rs, cli.rs, main.rs, lib.rs
 rust/tests/parsing.rs   # fixture-based parsing tests
+app/                    # Tauri 2 + React 19 desktop explorer (Bun, oRPC, ui-sdk)
+  src/                  # React UI, oRPC contract/client, hooks, Fluent styles
+  src-tauri/            # Tauri commands, serde DTOs, AppError, window config
+  public/, index.html   # favicon + Vite entry
 scripts/reverse_engineer_the_20261223_121654/
                         # raw RAE output + probe captures (run 5a213a9b0b51)
 ```
@@ -352,7 +400,7 @@ scripts/reverse_engineer_the_20261223_121654/
 - `uv sync` installs `drugeye-api 0.2.0` in editable form with runtime deps
   `beautifulsoup4`, `pydantic`, `pydantic-settings`, `requests`, `structlog`
   and dev tools `pytest`, `ruff`, `ty`, `types-beautifulsoup4`, `types-requests`.
-- `uv run ruff format --check .` → 37 files already formatted;
+- `uv run ruff format --check .` → 38 files already formatted;
   `uv run ruff check .` → all checks passed; `uv run ty check` → all checks
   passed.
 - `uv run pytest` → 96 passed, 1 skipped in ~2s (live test is opt-in).
@@ -374,6 +422,15 @@ scripts/reverse_engineer_the_20261223_121654/
   domain, application, parser and fake-transport gateway behaviour + 9 fixture
   integration tests), and `cargo run` was run live with the same results
   (10 / details / 95 / 100 / 5 Arabic / 100).
+- Desktop app: `bun run typecheck` and `bun run build` pass; `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo check`, and `cargo test`
+  pass in `app/src-tauri`; `bun run tauri build --debug --no-bundle` produces
+  `target/debug/app.exe`. The launched app was verified live: initial state and
+  runtime info, `paracetamol` search (10 results, auto-selected first record,
+  details `27L.E` / `antipyretic`), Similars (95), Alternatives (100), Image
+  (id `728139897`, preview fallback, `exists=false` after toggling "Check file
+  exists"), `G` mode (100 records), Help mode empty state, `Ctrl+K` focus,
+  Enter-to-search, recent searches, and light/dark theme switching.
 
 ## How RAE was set up
 

@@ -1,0 +1,186 @@
+import { Layers, SearchX, Sparkles, Tag } from "lucide-react";
+import { api, type DrugRecord } from "../lib/api";
+import { useResource } from "../hooks/useResource";
+import { formatNumber, recordKey } from "../lib/format";
+import { EmptyState } from "./EmptyState";
+import { ErrorNotice } from "./ErrorNotice";
+
+type RelatedKind = "similars" | "alternatives";
+
+interface RelatedTabProps {
+  kind: RelatedKind;
+  gname: string | undefined;
+  active: boolean;
+}
+
+const KIND_COPY: Record<
+  RelatedKind,
+  {
+    icon: typeof Layers;
+    description: string;
+    endpointSuffix: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    errorRetry: string;
+  }
+> = {
+  similars: {
+    icon: Layers,
+    description:
+      "Other medicines in the same generic group. DrugEye serves these from a fresh session each attempt.",
+    endpointSuffix: "geno",
+    emptyTitle: "No similar medicines",
+    emptyDescription:
+      "DrugEye returned no similar records for this generic code. Some groups simply have no linked products.",
+    errorRetry: "Retry similars",
+  },
+  alternatives: {
+    icon: Sparkles,
+    description:
+      "Alternative products linked to this generic code. The site may return a larger set than similars.",
+    endpointSuffix: "alto",
+    emptyTitle: "No alternatives",
+    emptyDescription:
+      "DrugEye returned no alternative records for this generic code.",
+    errorRetry: "Retry alternatives",
+  },
+};
+
+function RelatedSkeleton() {
+  return (
+    <div className="related-skeleton" aria-hidden="true">
+      {Array.from({ length: 5 }, (_, index) => (
+        <div className="result-skeleton-row related-skeleton-row" key={index}>
+          <span className="skeleton skeleton-index" />
+          <span className="result-skeleton-copy">
+            <span
+              className="skeleton skeleton-line"
+              style={{ width: `${48 + ((index * 19) % 38)}%` }}
+            />
+            <span className="skeleton skeleton-line skeleton-line-short" />
+          </span>
+          <span className="skeleton skeleton-price" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RelatedRecordRow({
+  record,
+  index,
+}: {
+  record: DrugRecord;
+  index: number;
+}) {
+  const metaParts = [record.generic, record.manufacturer].filter(Boolean);
+  return (
+    <li className="related-item">
+      <span className="related-index" aria-hidden="true">
+        {String(index + 1).padStart(2, "0")}
+      </span>
+      <div className="related-main">
+        <span className="related-name">{record.name}</span>
+        {metaParts.length > 0 ? (
+          <span className="related-meta">{metaParts.join(" · ")}</span>
+        ) : null}
+        {record.category ? (
+          <span className="related-tags">
+            <span className="tag">{record.category}</span>
+          </span>
+        ) : null}
+      </div>
+      {record.price ? (
+        <span className="price-pill related-price">{record.price}</span>
+      ) : null}
+    </li>
+  );
+}
+
+export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
+  const code = gname?.trim() ?? "";
+  const copy = KIND_COPY[kind];
+  const Icon = copy.icon;
+
+  const resource = useResource(
+    code ? `${kind}:${code}` : null,
+    active,
+    () =>
+      kind === "similars"
+        ? api.getSimilars(code)
+        : api.getAlternatives(code),
+  );
+
+  if (!code) {
+    return (
+      <div className="inspector-content">
+        <EmptyState
+          icon={Tag}
+          title="No generic code on this record"
+          description="This search result has no gname code, so DrugEye cannot look up similar medicines or alternatives for it."
+          compact
+        />
+      </div>
+    );
+  }
+
+  const records = resource.data?.records ?? [];
+
+  return (
+    <div className="inspector-content">
+      <div className="related-summary">
+        <div className="related-summary-copy">
+          <div className="related-summary-title-row">
+            <Icon size={15} aria-hidden="true" />
+            <span className="related-summary-title">
+              {kind === "similars" ? "Same generic group" : "Alternative products"}
+            </span>
+            <code className="endpoint-code">
+              ?gname={code}
+              {copy.endpointSuffix}
+            </code>
+          </div>
+          <p className="related-description">{copy.description}</p>
+        </div>
+        {resource.status === "success" ? (
+          <span className="count-badge">
+            {formatNumber(records.length)}{" "}
+            {records.length === 1 ? "record" : "records"}
+          </span>
+        ) : null}
+      </div>
+
+      {resource.status === "loading" ? <RelatedSkeleton /> : null}
+
+      {resource.status === "error" && resource.error ? (
+        <ErrorNotice
+          error={resource.error}
+          onRetry={resource.retry}
+          retryLabel={copy.errorRetry}
+          compact
+        />
+      ) : null}
+
+      {resource.status === "success" && records.length === 0 ? (
+        <EmptyState
+          icon={SearchX}
+          title={copy.emptyTitle}
+          description={copy.emptyDescription}
+          compact
+        />
+      ) : null}
+
+      {resource.status === "success" && records.length > 0 ? (
+        <ul className="related-list" aria-label={copy.emptyTitle.replace("No ", "")}>
+          {records.map((record, index) => (
+            <RelatedRecordRow
+              key={`${recordKey(record)}:${index}`}
+              record={record}
+              index={index}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
