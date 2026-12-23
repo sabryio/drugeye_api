@@ -5,6 +5,7 @@ import { Inspector } from "./components/Inspector";
 import { ResultsPanel, type ResultEntry } from "./components/ResultsPanel";
 import { SearchBar } from "./components/SearchBar";
 import { Sidebar } from "./components/Sidebar";
+import { TitleBar } from "./components/TitleBar";
 import { useRecentSearches, type RecentSearch } from "./hooks/useRecentSearches";
 import { useResource } from "./hooks/useResource";
 import { useTheme } from "./hooks/useTheme";
@@ -164,94 +165,95 @@ function App() {
           ? "Connecting…"
           : "Source idle";
 
+  const liveTitle =
+    runtime.status === "error" && runtime.error
+      ? runtime.error.message
+      : runtime.data?.base_url ?? "Reading DrugEye source configuration";
+
   return (
-    <div className="app-shell">
-      <Sidebar
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        hasSelection={selectedRecord !== null}
-        recent={recent}
-        onRecentSearch={handleRecent}
-        onClearRecent={clear}
-        runtime={runtime}
+    <div className="app-frame">
+      <TitleBar
+        liveLabel={liveLabel}
+        liveStatus={runtime.status}
+        liveTitle={liveTitle}
       />
-
-      <main className="main">
-        <header className="topbar">
-          <div className="topbar-title">
-            <h1>Explorer</h1>
-            <span className="topbar-sub">
-              Search DrugEye and inspect medicines side by side
-            </span>
-          </div>
-          <div className="topbar-actions">
-            <span
-              className={`live-pill live-pill-${runtime.status}`}
-              title={
-                runtime.status === "error" && runtime.error
-                  ? runtime.error.message
-                  : runtime.data?.base_url ?? "Reading DrugEye source configuration"
-              }
-            >
-              <span className="live-dot" aria-hidden="true" />
-              {liveLabel}
-            </span>
-            <div className="theme-toggle" role="group" aria-label="Appearance">
-              <Sun
-                className={`theme-icon${theme === "light" ? " is-active" : ""}`}
-                size={15}
-                aria-hidden="true"
-              />
-              <Switch
-                className="switch theme-switch"
-                checked={theme === "dark"}
-                onCheckedChange={(checked) => {
-                  if (checked !== (theme === "dark")) toggleTheme();
-                }}
-                aria-label="Dark theme"
-              >
-                <SwitchThumb className="switch-thumb" />
-              </Switch>
-              <Moon
-                className={`theme-icon${theme === "dark" ? " is-active" : ""}`}
-                size={15}
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-        </header>
-
-        <SearchBar
-          term={term}
-          onTermChange={setTerm}
-          mode={mode}
-          onModeChange={setMode}
-          pending={pending}
-          onSubmit={() => {
-            void performSearch(term, mode);
-          }}
-          onExample={handleExample}
-          inputId={SEARCH_INPUT_ID}
+      <div className="app-shell">
+        <Sidebar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          hasSelection={selectedRecord !== null}
+          recent={recent}
+          onRecentSearch={handleRecent}
+          onClearRecent={clear}
+          runtime={runtime}
         />
 
-        <div className="workbench">
-          <ResultsPanel
-            phase={search.phase}
-            output={search.output}
-            query={search.query}
-            error={search.error}
-            entries={resultEntries}
-            selectedValue={selectedValue}
-            onSelect={handleSelect}
-            onRetry={handleRetrySearch}
+        <main className="main">
+          <header className="topbar">
+            <div className="topbar-title">
+              <h1>Explorer</h1>
+              <span className="topbar-sub">
+                Search DrugEye and inspect medicines side by side
+              </span>
+            </div>
+            <div className="topbar-actions">
+              <div className="theme-toggle" role="group" aria-label="Appearance">
+                <Sun
+                  className={`theme-icon${theme === "light" ? " is-active" : ""}`}
+                  size={15}
+                  aria-hidden="true"
+                />
+                <Switch
+                  className="switch theme-switch"
+                  checked={theme === "dark"}
+                  onCheckedChange={(checked) => {
+                    if (checked !== (theme === "dark")) toggleTheme();
+                  }}
+                  aria-label="Dark theme"
+                >
+                  <SwitchThumb className="switch-thumb" />
+                </Switch>
+                <Moon
+                  className={`theme-icon${theme === "dark" ? " is-active" : ""}`}
+                  size={15}
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
+          </header>
+
+          <SearchBar
+            term={term}
+            onTermChange={setTerm}
+            mode={mode}
+            onModeChange={setMode}
+            pending={pending}
+            onSubmit={() => {
+              void performSearch(term, mode);
+            }}
+            onExample={handleExample}
+            inputId={SEARCH_INPUT_ID}
           />
-          <Inspector
-            record={selectedRecord}
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-          />
-        </div>
-      </main>
+
+          <div className="workbench">
+            <ResultsPanel
+              phase={search.phase}
+              output={search.output}
+              query={search.query}
+              error={search.error}
+              entries={resultEntries}
+              selectedValue={selectedValue}
+              onSelect={handleSelect}
+              onRetry={handleRetrySearch}
+            />
+            <Inspector
+              record={selectedRecord}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+            />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

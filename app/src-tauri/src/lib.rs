@@ -1,6 +1,8 @@
 mod commands;
 mod dto;
 mod error;
+#[cfg(target_os = "windows")]
+mod window_chrome;
 
 use commands::AppState;
 
@@ -8,6 +10,17 @@ use commands::AppState;
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
+        .setup(|_app| {
+            #[cfg(target_os = "windows")]
+            {
+                use tauri::Manager as _;
+
+                if let Some(window) = _app.get_webview_window("main") {
+                    window_chrome::polish(&window);
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::search,
             commands::get_details,

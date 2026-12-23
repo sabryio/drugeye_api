@@ -4,7 +4,6 @@ import {
   Image as ImageIcon,
   Info,
   Layers,
-  Pill,
   Sparkles,
   X,
 } from "lucide-react";
@@ -125,16 +124,6 @@ export function Sidebar({
 }: SidebarProps) {
   return (
     <aside className="sidebar">
-      <header className="brand">
-        <span className="brand-mark" aria-hidden="true">
-          <Pill size={20} strokeWidth={2} />
-        </span>
-        <span className="brand-copy">
-          <span className="brand-name">DrugEye</span>
-          <span className="brand-sub">Medicine catalog explorer</span>
-        </span>
-      </header>
-
       <nav className="sidebar-section" aria-label="Inspector sections">
         <p className="sidebar-label">Inspector</p>
         <div className="nav-list">

@@ -25,6 +25,10 @@ the single implementation of the live DrugEye protocol.
 - Light/dark Fluent theme toggle persisted in `localStorage`
   (`drugeye.theme`), recent searches (`drugeye.recentSearches`), `Ctrl+K`
   focus shortcut, loading skeletons, empty states, and typed error notices.
+- Custom Windows-native title bar with the Fluent app icon, draggable brand
+  header, centered live-source status, and themed minimize, maximize/restore,
+  and close controls. The icon source is `public/drugeye.svg`; regenerate all
+  platform assets with `bun run tauri icon public/drugeye.svg`.
 
 ## Commands
 
@@ -72,6 +76,7 @@ app/
       useTheme.ts          persisted light/dark theme
       useRecentSearches.ts persisted recent searches
     components/
+      TitleBar.tsx         custom Fluent window chrome (drag region + window controls)
       Sidebar.tsx          NavigationView-style inspector nav, recents, live source card
       SearchBar.tsx        search input group, mode Select, examples
       ResultsPanel.tsx     ui-sdk Listbox results with skeletons/empty/error states
@@ -82,11 +87,14 @@ app/
       ...                  Fact, UrlRow, ClipboardButton, EmptyState, ErrorNotice, ImagePreview
     styles.css        Fluent light/dark tokens, Mica-like backdrop, component styling
   src-tauri/
-    src/lib.rs          Tauri builder + command registration
+    src/lib.rs          Tauri builder, Windows DWM chrome setup, command registration
     src/commands.rs     async commands serialized over Mutex<Option<DrugEyeClient>>
     src/dto.rs          serde DTOs mapped from drugeye-api domain models
     src/error.rs        AppError { defined, code, message, data }
-    tauri.conf.json     window + bundle config
+    src/window_chrome.rs Windows 11 rounded corners + borderless DWM polish
+    capabilities/default.json  window control + drag + theme permissions
+    tauri.conf.json     window + bundle config (undecorated window, shadow/rounded corners)
+  public/drugeye.svg    Fluent eye + capsule app icon / favicon source
 ```
 
 ### IPC contract
@@ -112,3 +120,17 @@ declarations and the `@sabryio/orpc-tauri` error converter.
   included. URLs are copyable instead.
 - The result list uses stable keys derived from the record fields plus the row
   index, so duplicate catalog rows remain distinguishable.
+- The window uses native decorations disabled (`decorations: false`) so
+  `TitleBar.tsx` can render the Fluent chrome. `data-tauri-drag-region="deep"`
+  drives dragging from the title bar (including the brand block and blank
+  space) and double-click maximize/restore through Tauri; buttons inside the
+  bar remain clickable. `capabilities/default.json` adds explicit
+  `core:window` permissions for `start-dragging`, `minimize`,
+  `toggle-maximize`, `close`, `is-maximized`, and `set-theme` on top of
+  `core:default`.
+- `window_chrome.rs` asks DWM for rounded corners
+  (`DWMWA_WINDOW_CORNER_PREFERENCE`) and removes the default border color
+  (`DWMWA_BORDER_COLOR`) so the custom title bar sits flush with the Windows 11
+  shadow frame from `"shadow": true`. `useTheme` also calls
+  `getCurrentWindow().setTheme(theme)` so native menus and frame effects follow
+  the in-app theme toggle.

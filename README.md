@@ -353,6 +353,10 @@ bun run tauri build
   `?gname=<code>alto` using the existing fresh-session retry logic.
 - **Image** - preview with source fallback, optional "Check file exists" HEAD
   probe, and copyable image URLs (no external opener plugin).
+- **Custom Fluent title bar + app icon** - draggable undecorated window chrome
+  with the DrugEye eye/capsule brand icon, centered live-source status, and
+  native-feeling minimize, maximize/restore, and close controls; generated
+  platform icons are in `app/src-tauri/icons/` from `app/public/drugeye.svg`.
 - **Theme** - light/dark Fluent tokens persisted in `localStorage`
   (`drugeye.theme`), with Mica-like backdrop, rounded cards, and Segoe UI
   Variable typography.
@@ -389,7 +393,7 @@ rust/src/
 rust/tests/parsing.rs   # fixture-based parsing tests
 app/                    # Tauri 2 + React 19 desktop explorer (Bun, oRPC, ui-sdk)
   src/                  # React UI, oRPC contract/client, hooks, Fluent styles
-  src-tauri/            # Tauri commands, serde DTOs, AppError, window config
+  src-tauri/            # Tauri commands, DTOs, AppError, DWM window chrome, icons
   public/, index.html   # favicon + Vite entry
 scripts/reverse_engineer_the_20261223_121654/
                         # raw RAE output + probe captures (run 5a213a9b0b51)
@@ -430,7 +434,14 @@ scripts/reverse_engineer_the_20261223_121654/
   details `27L.E` / `antipyretic`), Similars (95), Alternatives (100), Image
   (id `728139897`, preview fallback, `exists=false` after toggling "Check file
   exists"), `G` mode (100 records), Help mode empty state, `Ctrl+K` focus,
-  Enter-to-search, recent searches, and light/dark theme switching.
+  Enter-to-search, recent searches, and light/dark theme switching. Custom
+  window chrome was verified live on the freshly built debug binary: generated
+  icon in the title bar and taskbar, physical title-bar drag, right-edge resize
+  down to the 1024 px minimum (subtitle collapses, controls stay 44 px),
+  physical double-click maximize/restore, physical maximize/restore and
+  minimize buttons, close control exiting the process cleanly, Windows 11
+  rounded corners/shadow, dark and light title bars, and live status pill
+  updates (`Live · www.drugeye.pharorg.com`).
 
 ## How RAE was set up
 

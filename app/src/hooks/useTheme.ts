@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export type Theme = "light" | "dark";
 
@@ -26,6 +28,12 @@ export function useTheme() {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch {
       // Ignore storage failures; the in-memory theme still applies.
+    }
+    // Keep the native window frame (shadow border, menus) in step with the UI.
+    if (isTauri()) {
+      void getCurrentWindow()
+        .setTheme(theme)
+        .catch(() => {});
     }
   }, [theme]);
 
