@@ -1,7 +1,8 @@
 # DrugEye API Client
 
-Typed clients — Python (`requests`, uv project) and async Rust (`reqwest`
-0.13.5) — for the DrugEye Android live drug search site:
+Typed clients — layered Python 3.11+ (`pydantic`, `pydantic-settings`,
+`structlog`, `requests`, `beautifulsoup4`) and async Rust (`reqwest` 0.13.5) —
+for the DrugEye Android live drug search site:
 
 ```
 http://www.drugeye.pharorg.com/drugeyeapp/android-search/drugeye-android-live-go.aspx
@@ -11,43 +12,120 @@ The API surface was reverse-engineered with
 [`reverse-api-engineer`](https://github.com/kalil0321/reverse-api-engineer)
 (RAE) driven by the **OpenCode 2** backend (`@opencode/cli@2.6.6`, model
 `opencode/big-pickle`) and managed with **uv**. The RAE-generated client was
-then verified against the live site, hardened, packaged as a uv project, and
-ported to Rust.
+then verified against the live site, packaged, restructured into a clean
+architecture, and ported to Rust.
 
 ## Quick start (Python)
 
 ```powershell
-uv sync
-uv run example_usage.py
-uv run pytest -q
+uv sync                    # create .venv and install drugeye + dev tools
+uv run drugeye-demo        # live demo (console script; same as example_usage.py)
+uv run example_usage.py    # live demo via the repo-root wrapper
+uv run pytest              # offline test suite (96 tests, 1 live test skipped)
 ```
 
-`uv sync` creates `.venv` with the single runtime dependency (`requests`) plus
-`pytest` for the offline parsing tests.
+Optional tooling and live test:
+
+```powershell
+uv run ruff format --check .
+uv run ruff check .
+uv run ty check
+$env:DRUGEYE_LIVE = "1"; uv run pytest -m live
+```
 
 ### Library usage
 
+New code should import from the installed `drugeye` package:
+
 ```python
-from api_client import DrugEyeClient
+from drugeye import DrugEyeSettings, configure_logging, create_client
 
-client = DrugEyeClient()
+configure_logging(level="INFO", json=False)  # structlog -> stderr
+client = create_client()  # reads DRUGEYE_* env / .env
 
-results = client.search("paracetamol")          # default "search" button
+results = client.search("paracetamol")  # default "search" button
 for record in results:
     print(record.name, record.price, record.gname, record.generic, record.manufacturer)
 
 top = results[0]
-details = client.get_details_for_record(top)    # apiforus/gi.aspx?passed=<name>
-print(details.name, details.price, details.category)
+details = client.get_details_for_record(top)  # apiforus/gi.aspx?passed=<name>
+print(details.name, details.price, details.category, details.price_number)
 print(details.description)
 
-similars = client.get_similars(top.gname)       # ?gname=<code>geno
+similars = client.get_similars(top.gname)  # ?gname=<code>geno
 alternatives = client.get_alternatives(top.gname)  # ?gname=<code>alto
+info = client.get_image_info(top.gname, check_exists=True)
+print(info.image_url, info.exists)
 ```
 
-Configuration comes from the environment or `.env` (see `.env.example`):
-`DRUGEYE_BASE_URL`, `DRUGEYE_TIMEOUT`, `DRUGEYE_USER_AGENT`,
-`DRUGEYE_VERIFY_TLS`.
+Inputs are validated with pydantic; failures raise `InvalidInputError`
+(subclass of `DrugEyeError` and `ValueError`). I/O failures raise
+`UpstreamError` (with `.url` and `.attempts`), and a missing ASP.NET view state
+raises `MissingViewStateError`. Models are frozen pydantic models with
+`.to_dict()` for compatibility with 0.1 scripts.
+
+The original single-module API still works through the `api_client.py` facade:
+
+```python
+from api_client import DrugEyeClient
+
+client = DrugEyeClient(timeout=20, max_attempts=6)
+results = client.search("paracetamol")
+```
+
+`DrugEyeClient` subclasses `DrugEyeService`, accepts the legacy keyword
+arguments, and keeps `BUTTONS`, `compute_image_name`, `build_image_url`, the
+models/errors, and `configure_logging` importable from `api_client`.
+
+### Architecture
+
+```
+src/drugeye/
+  domain/          pure models and protocol helpers (no I/O)
+    errors.py        DrugEyeError, InvalidInputError, UpstreamError, MissingViewStateError
+    models.py        frozen pydantic DrugRecord, DrugDetails, ImageInfo, SearchButton
+    urls.py          URL builders, gname validation, image-id formula
+  application/     use cases and ports (depends only on domain)
+    queries.py       pydantic query models + InvalidInputError translation
+    ports.py         DrugCatalog Protocol (output port)
+    service.py       DrugEyeService use cases + structlog events/durations
+  infrastructure/  adapters (settings, logging, HTTP, HTML parsing)
+    settings.py      DrugEyeSettings (pydantic-settings, DRUGEYE_* prefix)
+    logging.py       configure_logging() for structlog console/JSON
+    http.py          HttpTransport Protocol, RequestsTransport (retries/backoff)
+    parser.py        DrugEyeHtmlParser (BeautifulSoup)
+    gateway.py       RequestsDrugCatalog (implements DrugCatalog)
+  factory.py       composition root: create_catalog(), create_client()
+  cli.py           live demo used by `drugeye-demo` and example_usage.py
+  __init__.py      public exports and __version__ = "0.2.0"
+```
+
+- Dependencies point inward: `infrastructure -> application -> domain`.
+  `DrugEyeService` depends on the `DrugCatalog` Protocol, so tests inject a
+  fake catalog and the real adapter is wired only in `factory.py`.
+- Structured logging uses `structlog` events such as
+  `drugeye.search.started/completed/failed`, `drugeye.details.*`,
+  `drugeye.similars.*`, `drugeye.alternatives.*`, `drugeye.image.*`,
+  `drugeye.gname.empty_table`, and `drugeye.http.retry/failed`. Events carry
+  durations (`duration_ms`), result counts, and sanitized request details; logs
+  go to stderr so demo output on stdout stays pipe-friendly.
+
+### Configuration
+
+Settings come from `DRUGEYE_*` environment variables or `.env` (see
+`.env.example`); explicit constructor arguments win over both.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DRUGEYE_BASE_URL` | `http://www.drugeye.pharorg.com/drugeyeapp/android-search` | App base URL |
+| `DRUGEYE_TIMEOUT` | `20` | Read timeout (seconds) |
+| `DRUGEYE_CONNECT_TIMEOUT` | `8` | Connect timeout (seconds) |
+| `DRUGEYE_MAX_ATTEMPTS` | `6` | Attempts per HTTP request |
+| `DRUGEYE_RETRY_BACKOFF` | `0.8` | Linear backoff between retries (seconds) |
+| `DRUGEYE_VERIFY_TLS` | `1` | Verify TLS certificates (only relevant for `https://`) |
+| `DRUGEYE_USER_AGENT` | Chrome 120 UA | Browser User-Agent header |
+| `DRUGEYE_LOG_LEVEL` | `INFO` | structlog filtering level |
+| `DRUGEYE_LOG_JSON` | `0` | `1` emits one JSON log line per event |
 
 ## Reverse-engineered API
 
@@ -86,7 +164,9 @@ Names/values observed in the page markup, configurable via
 | `help` | `BtnHelp=H` | help page, no results |
 
 Button semantics are not documented by the site; `search` and `g` are the
-useful ones observed.
+useful ones observed. The endpoint URL-encodes spaces as `%20` in Python
+(`quote(..., safe="")`), which the ASP.NET endpoint accepts; Rust `reqwest`
+uses `+` for the same query parameters.
 
 ### Image URL formula
 
@@ -100,8 +180,8 @@ image_url = http://www.drugeye.pharorg.com/drugeye_custom_images/<image_id>.jpg
 Example: `gname=6307` → `728139897`. `drugeye-show-image.aspx?gname=728139897`
 returns the page, but the `.jpg` itself returned 404 for the codes tested; the
 site's own JS falls back to a Google image search when the image is missing.
-`DrugEyeClient.get_image_info(gname, check_exists=True)` returns the URLs and
-performs an optional `HEAD` check.
+`client.get_image_info(gname, check_exists=True)` returns the URLs and performs
+an optional `HEAD` check.
 
 ## Site quirks handled by the client
 
@@ -109,11 +189,11 @@ performs an optional `HEAD` check.
   cookies and hidden fields are required. The client refreshes the hidden fields
   after every postback.
 - **Intermittent timeouts** — the server occasionally drops or hangs
-  connections. Requests are retried up to 6 times with backoff.
+  connections. Requests are retried (default 6 attempts) with linear backoff.
 - **Browser-style `Accept` header triggers hangs** — sending
   `Accept: text/html,application/xhtml+xml,...` caused repeated read timeouts
-  from the same host, while `Accept: */*` answered immediately. The client
-  sends `*/*` for this reason.
+  from the same host, while `Accept: */*` answered immediately. Both clients
+  send `*/*` for this reason.
 - **`?gname=` pages return data only once per fresh session** — a second
   `geno`/`alto` request on the same HTTP session (Python `requests.Session` or
   Rust `reqwest::Client`) returns an empty `MyTable` (8744-byte page).
@@ -123,10 +203,13 @@ performs an optional `HEAD` check.
   correctly, but the site does not match it (tested `باراسيتامول` and `أسبرين`:
   both return the same 5 unrelated items, `ASTRANERVE`, `CYANOTAB12`, ...).
   Unknown English terms return 0 results. Use English names for real results.
+  The Python demo forces UTF-8 stdout so the Arabic term prints cleanly even
+  when output is redirected on Windows.
 - **HTTPS certificate** — port 443 answers but the certificate does not match
   `www.drugeye.pharorg.com`. Default is plain HTTP (the URL in the original
-  site). If you need HTTPS, pass
-  `DrugEyeClient("https://www.drugeye.pharorg.com/drugeyeapp/android-search", verify_tls=False)`.
+  site). If you need HTTPS, use
+  `DrugEyeSettings(base_url="https://www.drugeye.pharorg.com/drugeyeapp/android-search", verify_tls=False)`
+  (or `DrugEyeClient("https://...", verify_tls=False)`).
 
 ## Rust client (`reqwest` 0.13.5)
 
@@ -194,12 +277,17 @@ when HTTPS is configured, same as the Python client.
 ## Project layout
 
 ```
-api_client.py           # DrugEyeClient, DrugRecord, DrugDetails, ImageInfo
-example_usage.py        # live demo (search, details, similars, alternatives, buttons)
-tests/test_parsing.py   # offline parsing tests against captured HTML
-tests/fixtures/*.html   # captured search / details / gname / empty pages
-pyproject.toml          # uv project metadata
+src/drugeye/            # layered Python package (domain / application / infrastructure)
+api_client.py           # backward-compatible facade (DrugEyeClient + re-exports)
+example_usage.py        # live demo wrapper -> drugeye.cli.main()
+tests/
+  unit/                 # models, queries, urls, settings, logging, http, parser, gateway, service, factory
+  integration/test_live.py  # opt-in live smoke test (DRUGEYE_LIVE=1)
+  fixtures/*.html       # captured search / details / gname / empty pages
+  fakes.py, helpers.py  # test doubles and HTML builders
+pyproject.toml          # uv project metadata, ruff + ty configuration
 .env.example            # default configuration
+uv.lock                 # locked dependency graph
 rust/Cargo.toml         # reqwest 0.13.5, scraper 0.29, tokio, thiserror
 rust/src/lib.rs         # async client + parser + unit tests
 rust/src/main.rs        # live demo binary (drugeye-demo)
@@ -210,13 +298,26 @@ scripts/reverse_engineer_the_20261223_121654/
 
 ## Verification
 
-- `uv run pytest -q` → 8 passing offline tests (fixtures captured from the live
-  site): hidden-field extraction, 10-result search parsing, 95-result gname
-  parsing, details parsing, empty tables, image-id math, input validation.
-- `uv run example_usage.py` was run against the live site: 10 results for
-  `paracetamol`, full details for the first result (price `27L.E`, category
-  `antipyretic`, description), 95 similars and 100 alternatives, 5 items for
-  the Arabic term, and 100 results for the `g` button.
+- `uv sync` installs `drugeye-api 0.2.0` in editable form with runtime deps
+  `beautifulsoup4`, `pydantic`, `pydantic-settings`, `requests`, `structlog`
+  and dev tools `pytest`, `ruff`, `ty`, `types-beautifulsoup4`, `types-requests`.
+- `uv run ruff format --check .` → 37 files already formatted;
+  `uv run ruff check .` → all checks passed; `uv run ty check` → all checks
+  passed.
+- `uv run pytest` → 96 passed, 1 skipped in ~2s (live test is opt-in).
+  Coverage includes frozen pydantic models and price parsing, query
+  validation, URL/image helpers, pydantic-settings env/.env precedence, structlog
+  console/JSON renderers, transport retries/timeouts/UTF-8 decoding/HEAD checks,
+  gateway hidden-field refresh and fresh-session `gname` retry, service use
+  cases with a fake catalog and captured log events, legacy facade, and parser
+  tests against HTML captured from the live site.
+- `$env:DRUGEYE_LIVE = "1"; uv run pytest -m live` → 1 passed against the live
+  site.
+- `uv run drugeye-demo` was run live (exit 0): 10 results for `paracetamol`,
+  full details for the first result (price `27L.E`, category `antipyretic`,
+  description), 95 similars and 100 alternatives for `gname=6307`, image id
+  `728139897` (`exists=False`), 5 unrelated items for the Arabic term, and 100
+  results for the `g` button; structured logs appeared on stderr.
 - `cd rust && cargo test` → 11 passing offline tests, and `cargo run` was run
   live with the same results (10 / details / 95 / 100 / 5 Arabic / 100).
 

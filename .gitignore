@@ -2,7 +2,10 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
+.ty_cache/
 .env
+dist/
 rust/target/
 # Raw captures / probe artifacts from the RAE run (keep the generated client, drop bulky captures)
 scripts/**/*.html
