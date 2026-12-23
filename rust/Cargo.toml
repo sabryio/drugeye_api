@@ -1,0 +1,22 @@
+[package]
+name = "drugeye-api"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Typed async Rust client for the DrugEye ASP.NET search site, reverse-engineered with reverse-api-engineer."
+license = "MIT"
+readme = "../README.md"
+
+[lib]
+name = "drugeye_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "drugeye-demo"
+path = "src/main.rs"
+
+[dependencies]
+reqwest = { version = "0.13.5", features = ["cookies", "form"] }
+scraper = "0.29.0"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
