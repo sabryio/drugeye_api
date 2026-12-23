@@ -215,18 +215,59 @@ an optional `HEAD` check.
 
 The same API is ported to async Rust in `rust/` using the latest `reqwest`
 (`0.13.5`, with `cookies` and `form` features), `scraper` 0.29,
-`tokio` 1 and `thiserror` 2. Requires Rust 1.85+ (crate is on edition 2021).
+`tokio` 1, `thiserror` 2 and `url` 2.5. The Rust crate mirrors the Python
+clean architecture and rich domain model. Requires Rust 1.85+ (crate is on
+edition 2021).
 
 ```powershell
 cd rust
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test           # 28 offline tests (19 unit + 9 fixture tests)
 cargo run            # live demo (drugeye-demo)
-cargo test           # 11 offline tests (2 unit + 9 fixture tests)
 ```
+
+### Architecture
+
+```
+rust/src/
+  domain/            pure errors, validated models, URL helpers (no I/O)
+    errors.rs        DrugEyeError, Result
+    models.rs        DrugName, Gname, SearchButton, GnameKind, DrugRecord,
+                     DrugDetails, ImageInfo + behaviour/invariants
+    urls.rs          URL builders, image-id formula
+  application/       use cases and ports (depends only on domain)
+    queries.rs       SearchQuery validation
+    ports.rs         DrugCatalog async trait (output port)
+    service.rs       DrugEyeService use cases
+  infrastructure/    adapters (settings, HTTP, HTML parsing, gateway)
+    settings.rs      DrugEyeConfig (DRUGEYE_* environment / .env)
+    http.rs          HttpTransport trait, ReqwestTransport (retries/backoff)
+    parser.rs        DrugEyeHtmlParser (scraper)
+    gateway.rs       RequestsDrugCatalog (implements DrugCatalog)
+  factory.rs         composition root: create_catalog(), create_client()
+  client.rs          backward-compatible DrugEyeClient facade
+  cli.rs             live demo used by drugeye-demo
+  lib.rs             module wiring + public re-exports
+```
+
+- Dependencies point inward: `infrastructure -> application -> domain`.
+  `DrugEyeService` depends on the `DrugCatalog` port, so tests inject a fake
+  transport and the live gateway is wired only in `factory.rs`.
+- The domain enforces input invariants with validated newtypes and enums
+  (`DrugName`, numeric `Gname`, `SearchButton`, `GnameKind`), and models expose
+  behaviour (price-number extraction, link derivation, `details_key()`,
+  `is_empty()`, image info construction) plus getters instead of mutable public
+  fields.
+- `ReqwestTransport` keeps the site quirks: retries with linear backoff,
+  `Accept: */*`, and optional `danger_accept_invalid_certs(!verify_tls)`.
+  `RequestsDrugCatalog` refreshes ASP.NET hidden fields and retries `gname`
+  pages with a fresh cookie session per attempt.
 
 ### Library usage
 
 ```rust
-use drugeye_api::DrugEyeClient;
+use drugeye_api::{DrugEyeClient, Gname};
 
 #[tokio::main]
 async fn main() -> drugeye_api::Result<()> {
@@ -234,28 +275,35 @@ async fn main() -> drugeye_api::Result<()> {
 
     let results = client.search("paracetamol", "search").await?;
     let top = &results[0];
-    println!("{} {:?} {:?}", top.name, top.price, top.gname);
+    println!(
+        "{} {:?} {:?}",
+        top.name(),
+        top.price(),
+        top.gname().map(Gname::as_str)
+    );
 
     let details = client.get_details_for_record(top).await?;
-    println!("{:?} {:?}", details.category, details.price_number());
+    println!("{:?} {:?}", details.category(), details.price_number());
 
-    if let Some(gname) = top.gname.as_deref() {
+    if let Some(gname) = top.gname().map(Gname::as_str) {
         let similars = client.get_similars(gname).await?;         // 95
         let alternatives = client.get_alternatives(gname).await?; // 100
         let info = client.get_image_info(gname, true).await?;     // HEAD check
         println!("{} {}", similars.len(), alternatives.len());
-        println!("{} exists={:?}", info.image_url, info.exists);
+        println!("{} exists={:?}", info.image_url(), info.exists());
     }
     Ok(())
 }
 ```
 
-Types: `DrugEyeClient`, `DrugRecord`, `DrugDetails`, `ImageInfo`,
-`DrugEyeConfig`, `DrugEyeError`. Pure helpers `parse_search_results`,
-`parse_details`, `extract_hidden_fields`, `compute_image_name` and
-`build_image_url` are tested offline against the same captured HTML fixtures
-as the Python client. Configuration reads the same environment variables /
-`.env` (`DRUGEYE_BASE_URL`, `DRUGEYE_TIMEOUT`, `DRUGEYE_MAX_ATTEMPTS`,
+Types: `DrugEyeClient`, `DrugEyeService`, `DrugCatalog`, `SearchQuery`,
+`DrugRecord`, `DrugDetails`, `ImageInfo`, `DrugName`, `Gname`, `GnameKind`,
+`SearchButton`, `DrugEyeConfig`, `DrugEyeError`. Pure helpers
+`parse_search_results`, `parse_details`, `extract_hidden_fields`,
+`compute_image_name` and `build_image_url` are tested offline against the same
+captured HTML fixtures as the Python client. Configuration reads the same
+environment variables / `.env` (`DRUGEYE_BASE_URL`, `DRUGEYE_TIMEOUT`,
+`DRUGEYE_CONNECT_TIMEOUT`, `DRUGEYE_MAX_ATTEMPTS`, `DRUGEYE_RETRY_BACKOFF`,
 `DRUGEYE_USER_AGENT`, `DRUGEYE_VERIFY_TLS`).
 
 Verified live with `cargo run`:
@@ -288,9 +336,12 @@ tests/
 pyproject.toml          # uv project metadata, ruff + ty configuration
 .env.example            # default configuration
 uv.lock                 # locked dependency graph
-rust/Cargo.toml         # reqwest 0.13.5, scraper 0.29, tokio, thiserror
-rust/src/lib.rs         # async client + parser + unit tests
-rust/src/main.rs        # live demo binary (drugeye-demo)
+rust/Cargo.toml         # reqwest 0.13.5, scraper 0.29, tokio, thiserror, url
+rust/src/
+  domain/               # errors, rich models, URL helpers (no I/O)
+  application/          # queries, DrugCatalog port, DrugEyeService
+  infrastructure/       # settings, HTTP transport, HTML parser, gateway
+  factory.rs, client.rs, cli.rs, main.rs, lib.rs
 rust/tests/parsing.rs   # fixture-based parsing tests
 scripts/reverse_engineer_the_20261223_121654/
                         # raw RAE output + probe captures (run 5a213a9b0b51)
@@ -318,8 +369,11 @@ scripts/reverse_engineer_the_20261223_121654/
   description), 95 similars and 100 alternatives for `gname=6307`, image id
   `728139897` (`exists=False`), 5 unrelated items for the Arabic term, and 100
   results for the `g` button; structured logs appeared on stderr.
-- `cd rust && cargo test` → 11 passing offline tests, and `cargo run` was run
-  live with the same results (10 / details / 95 / 100 / 5 Arabic / 100).
+- `cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings`
+  → clean; `cargo test` → 28 passing offline tests (19 unit tests covering
+  domain, application, parser and fake-transport gateway behaviour + 9 fixture
+  integration tests), and `cargo run` was run live with the same results
+  (10 / details / 95 / 100 / 5 Arabic / 100).
 
 ## How RAE was set up
 

@@ -2,7 +2,7 @@
 
 use drugeye_api::{
     build_image_url, compute_image_name, extract_hidden_fields, parse_details,
-    parse_search_results, DrugEyeClient, DrugEyeConfig, DrugEyeError, DEFAULT_BASE_URL,
+    parse_search_results, DrugEyeClient, DrugEyeConfig, DrugEyeError, Gname, DEFAULT_BASE_URL,
 };
 
 const SEARCH_HTML: &str = include_str!("../../tests/fixtures/search_paracetamol.html");
@@ -27,47 +27,44 @@ fn parses_search_results() {
     assert_eq!(records.len(), 10);
 
     let first = &records[0];
-    assert_eq!(first.name, "PARACETAGEN 1 GM/100ML VIAL FOR I.V. INF.");
-    assert_eq!(first.price.as_deref(), Some("27"));
+    assert_eq!(first.name(), "PARACETAGEN 1 GM/100ML VIAL FOR I.V. INF.");
+    assert_eq!(first.price(), Some("27"));
     assert_eq!(first.price_number(), Some(27.0));
-    assert_eq!(first.generic.as_deref(), Some("PARACETAMOL(ACETAMINOPHEN)"));
-    assert_eq!(first.category.as_deref(), Some("antipyretic"));
+    assert_eq!(first.generic(), Some("PARACETAMOL(ACETAMINOPHEN)"));
+    assert_eq!(first.category(), Some("antipyretic"));
+    assert_eq!(first.manufacturer(), Some("GENESIS PHARMACEUTICALS"));
+    assert_eq!(first.gname().map(Gname::as_str), Some("6307"));
+    assert_eq!(first.more_title(), Some(first.name()));
+    assert_eq!(first.image_hint(), Some("PARACETAGEN"));
     assert_eq!(
-        first.manufacturer.as_deref(),
-        Some("GENESIS PHARMACEUTICALS")
-    );
-    assert_eq!(first.gname.as_deref(), Some("6307"));
-    assert_eq!(first.more_title.as_deref(), Some(first.name.as_str()));
-    assert_eq!(first.image_hint.as_deref(), Some("PARACETAGEN"));
-    assert_eq!(
-        first.more_url.as_deref(),
+        first.more_url(),
         Some(
             "http://www.drugeye.pharorg.com/drugeyeapp/android-search/apiforus/gi.aspx?passed=\
              PARACETAGEN+1+GM%2F100ML+VIAL+FOR+I.V.+INF."
         )
     );
     assert_eq!(
-        first.similars_url.as_deref(),
+        first.similars_url(),
         Some("http://www.drugeye.pharorg.com/drugeyeapp/android-search/drugeye-android-live-go.aspx?gname=6307geno")
     );
     assert_eq!(
-        first.alternatives_url.as_deref(),
+        first.alternatives_url(),
         Some("http://www.drugeye.pharorg.com/drugeyeapp/android-search/drugeye-android-live-go.aspx?gname=6307alto")
     );
     assert_eq!(
-        first.image_url.as_deref(),
+        first.image_url(),
         Some("http://www.drugeye.pharorg.com/drugeye_custom_images/728139897.jpg")
     );
     assert_eq!(
-        first.show_image_url.as_deref(),
+        first.show_image_url(),
         Some("http://www.drugeye.pharorg.com/drugeyeapp/android-search/drugeye-show-image.aspx?gname=728139897")
     );
 
     let second = &records[1];
-    assert_eq!(second.name, "PARACETAMOL 500MG 20 TAB. B.P.80(N/A)");
-    assert_eq!(second.price.as_deref(), Some("1.5"));
-    assert_eq!(second.gname.as_deref(), Some("7356"));
-    assert_eq!(second.manufacturer.as_deref(), Some("PHARCO"));
+    assert_eq!(second.name(), "PARACETAMOL 500MG 20 TAB. B.P.80(N/A)");
+    assert_eq!(second.price(), Some("1.5"));
+    assert_eq!(second.gname().map(Gname::as_str), Some("7356"));
+    assert_eq!(second.manufacturer(), Some("PHARCO"));
 }
 
 #[test]
@@ -82,15 +79,17 @@ fn empty_tables_yield_no_records() {
 fn parses_details() {
     let details = parse_details(DETAILS_HTML, "http://example.invalid/gi.aspx");
     assert_eq!(
-        details.name.as_deref(),
+        details.name(),
         Some("PARACETAGEN 1 GM/100ML VIAL FOR I.V. INF.")
     );
-    assert_eq!(details.price.as_deref(), Some("27L.E"));
+    assert_eq!(details.price(), Some("27L.E"));
     assert_eq!(details.price_number(), Some(27.0));
-    assert_eq!(details.category.as_deref(), Some("antipyretic"));
-    let description = details.description.as_deref().expect("description");
+    assert_eq!(details.category(), Some("antipyretic"));
+    let description = details.description().expect("description");
     assert!(description.contains("Mechanism of Action of Paracetamol"));
     assert!(description.contains("Indications for Paracetamol"));
+    assert_eq!(details.source_url(), "http://example.invalid/gi.aspx");
+    assert_eq!(details.raw_html_length(), DETAILS_HTML.len());
     assert!(!details.is_empty());
 }
 
@@ -98,18 +97,18 @@ fn parses_details() {
 fn empty_details_page_is_empty() {
     let details = parse_details(EMPTY_HTML, "http://example.invalid/gi.aspx");
     assert!(details.is_empty());
-    assert!(details.name.is_none());
-    assert!(details.description.is_none());
-    assert!(details.category.is_none());
+    assert!(details.name().is_none());
+    assert!(details.description().is_none());
+    assert!(details.category().is_none());
 }
 
 #[test]
 fn parses_gname_page() {
     let records = parse_search_results(GNAME_HTML, DEFAULT_BASE_URL);
     assert_eq!(records.len(), 95);
-    assert_eq!(records[0].name, "ANZOPTIMA 665 MG 24 MR TABS.");
-    assert!(records[0].price.is_some());
-    assert!(records[0].gname.is_some());
+    assert_eq!(records[0].name(), "ANZOPTIMA 665 MG 24 MR TABS.");
+    assert!(records[0].price().is_some());
+    assert!(records[0].gname().is_some());
 }
 
 #[test]
@@ -152,7 +151,11 @@ async fn rejects_empty_terms_and_unknown_buttons() {
         Err(DrugEyeError::InvalidInput(_))
     ));
     assert!(matches!(
-        client.fetch_gname_page("6307", "bogus", 1).await,
+        client.get_similars("not-a-code").await,
+        Err(DrugEyeError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        client.get_alternatives("").await,
         Err(DrugEyeError::InvalidInput(_))
     ));
     match client.get_image_info("abc", false).await {
