@@ -1,88 +1,180 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="DrugEye">
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 1024 1024"
+     role="img"
+     aria-label="DrugEye">
+
   <defs>
-    <linearGradient id="tile" x1="176" y1="92" x2="872" y2="956" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1884ec" />
-      <stop offset="0.48" stop-color="#0c66cd" />
-      <stop offset="1" stop-color="#0b9bc2" />
+    <linearGradient id="tile" x1="176" y1="92" x2="872" y2="956"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1884ec"/>
+      <stop offset="0.48" stop-color="#0c66cd"/>
+      <stop offset="1" stop-color="#0b9bc2"/>
     </linearGradient>
-    <radialGradient id="tileGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(224 118) rotate(48) scale(800 610)">
-      <stop offset="0" stop-color="#d7f0ff" stop-opacity="0.52" />
-      <stop offset="0.46" stop-color="#79ceff" stop-opacity="0.14" />
-      <stop offset="1" stop-color="#4cc9f0" stop-opacity="0" />
+
+    <radialGradient id="tileGlow" cx="0" cy="0" r="1"
+                    gradientUnits="userSpaceOnUse"
+                    gradientTransform="translate(224 118) rotate(48) scale(800 610)">
+      <stop offset="0" stop-color="#d7f0ff" stop-opacity="0.52"/>
+      <stop offset="0.46" stop-color="#79ceff" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#4cc9f0" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="tileTeal" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(840 910) rotate(-128) scale(560)">
-      <stop offset="0" stop-color="#69f5da" stop-opacity="0.44" />
-      <stop offset="1" stop-color="#69f5da" stop-opacity="0" />
+
+    <radialGradient id="tileTeal" cx="0" cy="0" r="1"
+                    gradientUnits="userSpaceOnUse"
+                    gradientTransform="translate(840 910) rotate(-128) scale(560)">
+      <stop offset="0" stop-color="#69f5da" stop-opacity="0.44"/>
+      <stop offset="1" stop-color="#69f5da" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="tileBevel" x1="512" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.42" />
-      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.08" />
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.16" />
+
+    <linearGradient id="tileBevel" x1="512" y1="64" x2="512" y2="960"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.16"/>
     </linearGradient>
-    <linearGradient id="eyeFill" x1="512" y1="276" x2="512" y2="756" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff" />
-      <stop offset="0.62" stop-color="#f3f9ff" />
-      <stop offset="1" stop-color="#d5eaff" />
+
+    <linearGradient id="eyeFill" x1="512" y1="276" x2="512" y2="756"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.62" stop-color="#f3f9ff"/>
+      <stop offset="1" stop-color="#d5eaff"/>
     </linearGradient>
-    <linearGradient id="capsuleDark" x1="380" y1="446" x2="644" y2="578" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#082f74" />
-      <stop offset="1" stop-color="#0b4da6" />
+
+    <linearGradient id="capsuleDark" x1="380" y1="446" x2="644" y2="578"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#082f74"/>
+      <stop offset="1" stop-color="#0b4da6"/>
     </linearGradient>
-    <linearGradient id="capsuleLight" x1="512" y1="446" x2="644" y2="578" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0d7fd9" />
-      <stop offset="1" stop-color="#18b6d9" />
+
+    <linearGradient id="capsuleLight" x1="512" y1="446" x2="644" y2="578"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0d7fd9"/>
+      <stop offset="1" stop-color="#18b6d9"/>
     </linearGradient>
-    <filter id="softShadow" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
-      <feGaussianBlur stdDeviation="26" />
+
+    <filter id="softShadow" x="0" y="0" width="1024" height="1024"
+            filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="26"/>
     </filter>
-    <filter id="eyeShadow" x="80" y="180" width="864" height="720" filterUnits="userSpaceOnUse">
-      <feGaussianBlur stdDeviation="14" />
+
+    <filter id="eyeShadow" x="80" y="180" width="864" height="720"
+            filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="14"/>
     </filter>
+
     <clipPath id="capsuleClip">
-      <rect x="380" y="446" width="264" height="132" rx="66" />
+      <rect x="380" y="446" width="264" height="132" rx="66"/>
     </clipPath>
+
+    <!-- Natural blinking animation -->
+    <style>
+      .eye-blink {
+        transform-box: view-box;
+        transform-origin: 512px 512px;
+        animation: naturalBlink 5.5s infinite;
+      }
+
+      @keyframes naturalBlink {
+        0%, 87%, 100% {
+          transform: scaleY(1);
+        }
+
+        89% {
+          transform: scaleY(0.08);
+        }
+
+        90.5% {
+          transform: scaleY(1);
+        }
+
+        92% {
+          transform: scaleY(0.08);
+        }
+
+        94% {
+          transform: scaleY(1);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .eye-blink {
+          animation: none;
+        }
+      }
+    </style>
   </defs>
 
   <!-- Soft elevation shadow under the tile -->
-  <rect x="84" y="96" width="856" height="856" rx="214" fill="#031d47" opacity="0.42" filter="url(#softShadow)" />
+  <rect x="84" y="96" width="856" height="856" rx="214"
+        fill="#031d47" opacity="0.42" filter="url(#softShadow)"/>
 
   <!-- Fluent app tile -->
-  <rect x="64" y="64" width="896" height="896" rx="220" fill="url(#tile)" />
-  <rect x="64" y="64" width="896" height="896" rx="220" fill="url(#tileGlow)" />
-  <rect x="64" y="64" width="896" height="896" rx="220" fill="url(#tileTeal)" />
+  <rect x="64" y="64" width="896" height="896" rx="220"
+        fill="url(#tile)"/>
+
+  <rect x="64" y="64" width="896" height="896" rx="220"
+        fill="url(#tileGlow)"/>
+
+  <rect x="64" y="64" width="896" height="896" rx="220"
+        fill="url(#tileTeal)"/>
 
   <!-- Subtle lens rings -->
   <g fill="none" stroke="#ffffff">
-    <circle cx="512" cy="512" r="322" stroke-opacity="0.11" stroke-width="3" />
-    <circle cx="512" cy="512" r="382" stroke-opacity="0.07" stroke-width="2" />
+    <circle cx="512" cy="512" r="322"
+            stroke-opacity="0.11" stroke-width="3"/>
+    <circle cx="512" cy="512" r="382"
+            stroke-opacity="0.07" stroke-width="2"/>
   </g>
 
   <!-- Inner bevel -->
-  <rect x="70" y="70" width="884" height="884" rx="214" fill="none" stroke="url(#tileBevel)" stroke-width="5" />
+  <rect x="70" y="70" width="884" height="884" rx="214"
+        fill="none" stroke="url(#tileBevel)" stroke-width="5"/>
 
-  <!-- Eye mark -->
-  <path
-    d="M158 512C280 326 418 272 512 272C606 272 744 326 866 512C744 698 606 752 512 752C418 752 280 698 158 512Z"
-    fill="#032a66"
-    opacity="0.34"
-    filter="url(#eyeShadow)"
-    transform="translate(0 22)"
-  />
-  <path
-    d="M158 512C280 326 418 272 512 272C606 272 744 326 866 512C744 698 606 752 512 752C418 752 280 698 158 512Z"
-    fill="url(#eyeFill)"
-  />
+  <!-- Animated eye -->
+  <g class="eye-blink">
 
-  <!-- Capsule pupil -->
-  <g transform="rotate(-35 512 512)">
-    <rect x="380" y="446" width="264" height="132" rx="66" fill="url(#capsuleDark)" />
-    <g clip-path="url(#capsuleClip)">
-      <rect x="512" y="446" width="132" height="132" fill="url(#capsuleLight)" />
-      <rect x="508" y="446" width="8" height="132" fill="#ffffff" opacity="0.28" />
-      <ellipse cx="452" cy="478" rx="46" ry="17" fill="#ffffff" opacity="0.24" transform="rotate(-22 452 478)" />
+    <!-- Eye shadow -->
+    <path
+      d="M158 512C280 326 418 272 512 272C606 272 744 326 866 512C744 698 606 752 512 752C418 752 280 698 158 512Z"
+      fill="#032a66"
+      opacity="0.34"
+      filter="url(#eyeShadow)"
+      transform="translate(0 22)"
+    />
+
+    <!-- Eye -->
+    <path
+      d="M158 512C280 326 418 272 512 272C606 272 744 326 866 512C744 698 606 752 512 752C418 752 280 698 158 512Z"
+      fill="url(#eyeFill)"
+    />
+
+    <!-- Capsule pupil -->
+    <g transform="rotate(-35 512 512)">
+
+      <rect x="380" y="446" width="264" height="132" rx="66"
+            fill="url(#capsuleDark)"/>
+
+      <g clip-path="url(#capsuleClip)">
+        <rect x="512" y="446" width="132" height="132"
+              fill="url(#capsuleLight)"/>
+
+        <rect x="508" y="446" width="8" height="132"
+              fill="#ffffff" opacity="0.28"/>
+
+        <ellipse cx="452" cy="478" rx="46" ry="17"
+                 fill="#ffffff" opacity="0.24"
+                 transform="rotate(-22 452 478)"/>
+      </g>
     </g>
+
   </g>
 
   <!-- Small specular sparkle -->
-  <path d="M690 348L697 366L715 373L697 380L690 398L683 380L665 373L683 366Z" fill="#ffffff" opacity="0.82" />
+  <path
+    d="M690 348L697 366L715 373L697 380L690 398L683 380L665 373L683 366Z"
+    fill="#ffffff"
+    opacity="0.82"
+  />
+
 </svg>
