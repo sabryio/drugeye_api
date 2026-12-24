@@ -37,6 +37,7 @@ interface ResultsPanelProps {
   isInTray: (record: DrugRecord) => boolean;
   onToggleTray: (record: DrugRecord) => void;
   trayIsFull: boolean;
+  retryBackoffMs?: number;
 }
 
 function ResultsSkeleton() {
@@ -105,6 +106,7 @@ export function ResultsPanel({
   isInTray,
   onToggleTray,
   trayIsFull,
+  retryBackoffMs,
 }: ResultsPanelProps) {
   const mode = output
     ? SEARCH_MODE_BY_VALUE[output.button]
@@ -166,6 +168,7 @@ export function ResultsPanel({
               error={error}
               onRetry={onRetry}
               retryLabel="Retry search"
+              retryBackoffMs={retryBackoffMs}
             />
           </div>
         ) : null}

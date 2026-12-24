@@ -9,5 +9,5 @@ import { RouterContractClient } from "@orpc/contract";
  */
 const link = new TauriLink(contract);
 
-export const rpc: RouterContractClient<typeof contract> =
+export const client: RouterContractClient<typeof contract> =
   createORPCClient(link);

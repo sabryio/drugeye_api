@@ -9,14 +9,7 @@ import { z } from "zod";
  * envelope: Tauri maps that top-level key to the command's `input` parameter.
  */
 
-export const SEARCH_BUTTONS = [
-  "search",
-  "ex",
-  "g",
-  "p",
-  "ph",
-  "help",
-] as const;
+export const SEARCH_BUTTONS = ["search", "ex", "g", "p", "ph", "help"] as const;
 
 export const searchButtonSchema = z.enum(SEARCH_BUTTONS);
 export type SearchButton = z.infer<typeof searchButtonSchema>;
@@ -81,6 +74,7 @@ export const runtimeInfoSchema = z.object({
   max_attempts: z.number().int().positive(),
   verify_tls: z.boolean(),
   user_agent: z.string(),
+  retry_backoff_ms: z.number().int().nonnegative(),
 });
 export type RuntimeInfo = z.infer<typeof runtimeInfoSchema>;
 
@@ -104,9 +98,7 @@ const inputEnvelope = <T extends z.ZodType>(schema: T) =>
 export const contract = {
   search: oc
     .input(
-      inputEnvelope(
-        z.object({ term: z.string(), button: searchButtonSchema }),
-      ),
+      inputEnvelope(z.object({ term: z.string(), button: searchButtonSchema })),
     )
     .output(searchOutputSchema)
     .errors(appErrors),
@@ -127,14 +119,13 @@ export const contract = {
     .errors(appErrors),
 
   get_image_info: oc
-    .input(inputEnvelope(z.object({ gname: z.string(), check_exists: z.boolean() })))
+    .input(
+      inputEnvelope(z.object({ gname: z.string(), check_exists: z.boolean() })),
+    )
     .output(imageInfoSchema)
     .errors(appErrors),
 
-  runtime_info: oc
-    .input(z.void())
-    .output(runtimeInfoSchema)
-    .errors(appErrors),
+  runtime_info: oc.input(z.void()).output(runtimeInfoSchema).errors(appErrors),
 } as const;
 
 export type Contract = typeof contract;

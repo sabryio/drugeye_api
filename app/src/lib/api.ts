@@ -8,7 +8,7 @@ import type {
   SearchButton,
   SearchOutput,
 } from "../rpc/contract";
-import { rpc } from "../rpc/client";
+import { client } from "../rpc/client";
 
 export type {
   DrugDetails,
@@ -96,23 +96,23 @@ export function toErrorInfo(error: unknown): AppErrorInfo {
 /** Ergonomic wrappers over the typed oRPC client. */
 export const api = {
   search(term: string, button: SearchButton): Promise<SearchOutput> {
-    return rpc.search({ input: { term, button } });
+    return client.search({ input: { term, button } });
   },
   getDetails(name: string): Promise<DrugDetails> {
-    return rpc.get_details({ input: { name } });
+    return client.get_details({ input: { name } });
   },
   getSimilars(gname: string): Promise<GnameList> {
-    return rpc.get_similars({ input: { gname } });
+    return client.get_similars({ input: { gname } });
   },
   getAlternatives(gname: string): Promise<GnameList> {
-    return rpc.get_alternatives({ input: { gname } });
+    return client.get_alternatives({ input: { gname } });
   },
   getImageInfo(gname: string, checkExists: boolean): Promise<ImageInfo> {
-    return rpc.get_image_info({
+    return client.get_image_info({
       input: { gname, check_exists: checkExists },
     });
   },
   runtimeInfo(): Promise<RuntimeInfo> {
-    return rpc.runtime_info(undefined);
+    return client.runtime_info(undefined);
   },
 };

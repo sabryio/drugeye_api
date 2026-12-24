@@ -37,7 +37,13 @@ import {
   type SearchButton,
   type SearchOutput,
 } from "./lib/api";
-import { hostOf, recordKey, recordMatches } from "./lib/format";
+import { detailsCache, gnameCache, searchCache } from "./lib/cache";
+import {
+  hostOf,
+  recordKey,
+  recordMatches,
+  detailsLookupName,
+} from "./lib/format";
 import type { InspectorTab, SearchPhase } from "./lib/types";
 
 interface SearchUiState {
@@ -53,6 +59,12 @@ const INITIAL_SEARCH: SearchUiState = {
   output: null,
   error: null,
 };
+
+function searchOutputChanged(a: SearchOutput, b: SearchOutput): boolean {
+  if (a.term !== b.term || a.button !== b.button) return true;
+  if (a.records.length !== b.records.length) return true;
+  return JSON.stringify(a.records) !== JSON.stringify(b.records);
+}
 
 const SEARCH_INPUT_ID = "drugeye-search";
 const WIDE_LAYOUT_MIN_WIDTH = 1280;
@@ -111,6 +123,10 @@ function App() {
         error: null,
       });
       setSelectedRecord(output.records[0] ?? null);
+      void searchCache.set(
+        `search:${queryTerm.toLowerCase()}:${button}`,
+        output,
+      );
     } catch (error) {
       if (requestId !== searchRequestRef.current) return;
       setSearch({
@@ -156,7 +172,46 @@ function App() {
   const handleRecent = (item: RecentSearch) => {
     setTerm(item.term);
     setMode(item.button);
-    void performSearch(item.term, item.button);
+
+    const cacheKey = `search:${item.term.toLowerCase()}:${item.button}`;
+    const requestId = ++searchRequestRef.current;
+
+    async function restoreOrFetch() {
+      const entry = await searchCache.get<SearchOutput>(cacheKey);
+      if (requestId !== searchRequestRef.current) return;
+
+      if (!entry) {
+        void performSearch(item.term, item.button);
+        return;
+      }
+
+      setSearch({
+        phase: "success",
+        query: { term: entry.data.term, button: entry.data.button },
+        output: entry.data,
+        error: null,
+      });
+      setSelectedRecord(entry.data.records[0] ?? null);
+
+      try {
+        const fresh = await api.search(item.term, item.button);
+        if (requestId !== searchRequestRef.current) return;
+        await searchCache.set(cacheKey, fresh);
+        if (searchOutputChanged(entry.data, fresh)) {
+          setSearch({
+            phase: "success",
+            query: { term: fresh.term, button: fresh.button },
+            output: fresh,
+            error: null,
+          });
+          setSelectedRecord(fresh.records[0] ?? null);
+        }
+      } catch {
+        // Keep showing stale data if the re-fetch fails.
+      }
+    }
+
+    void restoreOrFetch();
   };
 
   const handleRetrySearch = () => {
@@ -207,6 +262,74 @@ function App() {
   useEffect(() => {
     if (tray.length === 0) closeComparison();
   }, [tray.length, closeComparison]);
+
+  useEffect(() => {
+    const last = recent[0];
+    if (!last) return;
+
+    const cacheKey = `search:${last.term.toLowerCase()}:${last.button}`;
+    let cancelled = false;
+
+    async function restore() {
+      const entry = await searchCache.get<SearchOutput>(cacheKey);
+      if (cancelled || !entry) return;
+
+      setSearch({
+        phase: "success",
+        query: { term: entry.data.term, button: entry.data.button },
+        output: entry.data,
+        error: null,
+      });
+      setSelectedRecord(entry.data.records[0] ?? null);
+      setTerm(last.term);
+      setMode(last.button);
+
+      // Background re-fetch to replace stale data.
+      try {
+        const fresh = await api.search(last.term, last.button);
+        if (cancelled) return;
+        await searchCache.set(cacheKey, fresh);
+        if (searchOutputChanged(entry.data, fresh)) {
+          setSearch({
+            phase: "success",
+            query: { term: fresh.term, button: fresh.button },
+            output: fresh,
+            error: null,
+          });
+          setSelectedRecord(fresh.records[0] ?? null);
+        }
+      } catch {
+        // Keep showing stale data if the re-fetch fails.
+      }
+    }
+
+    void restore();
+    return () => {
+      cancelled = true;
+    };
+    // Run once on mount only; `recent` from localStorage is stable at this point.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!selectedRecord) return;
+
+    const name = detailsLookupName(selectedRecord);
+    const gname = selectedRecord.gname?.trim() ?? "";
+
+    void api
+      .getDetails(name)
+      .then((details) => detailsCache.set(`details:${name}`, details));
+
+    if (gname) {
+      void api
+        .getSimilars(gname)
+        .then((list) => gnameCache.set(`gname:${gname}:geno`, list));
+      void api
+        .getAlternatives(gname)
+        .then((list) => gnameCache.set(`gname:${gname}:alto`, list));
+    }
+  }, [selectedRecord]);
 
   useEffect(() => {
     const focusSearch = () => {
@@ -348,6 +471,7 @@ function App() {
                   isInTray={isInTray}
                   onToggleTray={toggleTray}
                   trayIsFull={isFull}
+                  retryBackoffMs={runtime.data?.retry_backoff_ms}
                 />
               </ResizablePanel>
               <ResizableHandle className="resizable-handle" />
@@ -372,6 +496,7 @@ function App() {
                     if (selectedRecord) toggleTray(selectedRecord);
                   }}
                   trayIsFull={isFull}
+                  retryBackoffMs={runtime.data?.retry_backoff_ms}
                 />
               </ResizablePanel>
               {comparisonVisible && isWide ? (

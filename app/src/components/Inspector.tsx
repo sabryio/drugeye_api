@@ -35,6 +35,7 @@ interface InspectorProps {
   isInTray: boolean;
   onToggleTray: () => void;
   trayIsFull: boolean;
+  retryBackoffMs?: number;
 }
 
 export function Inspector({
@@ -46,6 +47,7 @@ export function Inspector({
   isInTray,
   onToggleTray,
   trayIsFull,
+  retryBackoffMs,
 }: InspectorProps) {
   if (!record) {
     return (
@@ -117,7 +119,11 @@ export function Inspector({
           className="inspector-panel-body"
           keepMounted
         >
-          <OverviewTab record={record} active={activeTab === "overview"} />
+          <OverviewTab
+            record={record}
+            active={activeTab === "overview"}
+            retryBackoffMs={retryBackoffMs}
+          />
         </TabsPanel>
         <TabsPanel
           value="similars"
@@ -128,6 +134,7 @@ export function Inspector({
             kind="similars"
             gname={record.gname}
             active={activeTab === "similars"}
+            retryBackoffMs={retryBackoffMs}
           />
         </TabsPanel>
         <TabsPanel
@@ -139,10 +146,15 @@ export function Inspector({
             kind="alternatives"
             gname={record.gname}
             active={activeTab === "alternatives"}
+            retryBackoffMs={retryBackoffMs}
           />
         </TabsPanel>
         <TabsPanel value="image" className="inspector-panel-body" keepMounted>
-          <ImageTab record={record} active={activeTab === "image"} />
+          <ImageTab
+            record={record}
+            active={activeTab === "image"}
+            retryBackoffMs={retryBackoffMs}
+          />
         </TabsPanel>
       </Tabs>
     </section>

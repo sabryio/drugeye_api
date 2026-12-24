@@ -1,5 +1,10 @@
 import { useMemo, useState } from "react";
-import { CircleAlert, CircleCheck, Image as ImageIcon, Tag } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  Image as ImageIcon,
+  Tag,
+} from "lucide-react";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { api, type DrugRecord } from "../lib/api";
@@ -13,9 +18,10 @@ import { UrlRow } from "./UrlRow";
 interface ImageTabProps {
   record: DrugRecord;
   active: boolean;
+  retryBackoffMs?: number;
 }
 
-export function ImageTab({ record, active }: ImageTabProps) {
+export function ImageTab({ record, active, retryBackoffMs }: ImageTabProps) {
   const [checkExists, setCheckExists] = useState(false);
   const code = record.gname?.trim() ?? "";
 
@@ -29,8 +35,8 @@ export function ImageTab({ record, active }: ImageTabProps) {
   const sourceCount = useMemo(() => {
     if (!info) return 0;
     return new Set(
-      [info.rendered_src, info.image_url].filter(
-        (value): value is string => Boolean(value),
+      [info.rendered_src, info.image_url].filter((value): value is string =>
+        Boolean(value),
       ),
     ).size;
   }, [info]);
@@ -79,11 +85,17 @@ export function ImageTab({ record, active }: ImageTabProps) {
           <div className="details-skeleton">
             <div className="details-skeleton-row">
               <span className="skeleton skeleton-line skeleton-line-short" />
-              <span className="skeleton skeleton-line" style={{ width: "58%" }} />
+              <span
+                className="skeleton skeleton-line"
+                style={{ width: "58%" }}
+              />
             </div>
             <div className="details-skeleton-row">
               <span className="skeleton skeleton-line skeleton-line-short" />
-              <span className="skeleton skeleton-line" style={{ width: "42%" }} />
+              <span
+                className="skeleton skeleton-line"
+                style={{ width: "42%" }}
+              />
             </div>
           </div>
         </div>
@@ -95,15 +107,13 @@ export function ImageTab({ record, active }: ImageTabProps) {
           onRetry={resource.retry}
           retryLabel="Retry image info"
           compact
+          retryBackoffMs={retryBackoffMs}
         />
       ) : null}
 
       {resource.status === "success" && info ? (
         <div className="image-result">
-          <ImagePreview
-            info={info}
-            alt={`Product image for ${record.name}`}
-          />
+          <ImagePreview info={info} alt={`Product image for ${record.name}`} />
 
           <dl className="fact-grid image-facts">
             <Fact label="Existence">

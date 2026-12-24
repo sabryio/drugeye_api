@@ -1,7 +1,8 @@
 import { Layers, SearchX, Sparkles, Tag } from "lucide-react";
 import { api, type DrugRecord } from "../lib/api";
-import { useResource } from "../hooks/useResource";
-import { formatNumber, recordKey } from "../lib/format";
+import { useCachedResource } from "../hooks/useCachedResource";
+import { formatNumber, formatRelativeTime, recordKey } from "../lib/format";
+import { gnameCache } from "../lib/cache";
 import { EmptyState } from "./EmptyState";
 import { ErrorNotice } from "./ErrorNotice";
 
@@ -11,6 +12,7 @@ interface RelatedTabProps {
   kind: RelatedKind;
   gname: string | undefined;
   active: boolean;
+  retryBackoffMs?: number;
 }
 
 const KIND_COPY: Record<
@@ -97,18 +99,23 @@ function RelatedRecordRow({
   );
 }
 
-export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
+export function RelatedTab({
+  kind,
+  gname,
+  active,
+  retryBackoffMs,
+}: RelatedTabProps) {
   const code = gname?.trim() ?? "";
   const copy = KIND_COPY[kind];
   const Icon = copy.icon;
 
-  const resource = useResource(
-    code ? `${kind}:${code}` : null,
+  const cacheKey = code ? `gname:${code}:${copy.endpointSuffix}` : null;
+  const resource = useCachedResource(
+    cacheKey,
     active,
     () =>
-      kind === "similars"
-        ? api.getSimilars(code)
-        : api.getAlternatives(code),
+      kind === "similars" ? api.getSimilars(code) : api.getAlternatives(code),
+    gnameCache,
   );
 
   if (!code) {
@@ -133,7 +140,9 @@ export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
           <div className="related-summary-title-row">
             <Icon size={15} aria-hidden="true" />
             <span className="related-summary-title">
-              {kind === "similars" ? "Same generic group" : "Alternative products"}
+              {kind === "similars"
+                ? "Same generic group"
+                : "Alternative products"}
             </span>
             <code className="endpoint-code">
               ?gname={code}
@@ -148,6 +157,14 @@ export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
             {records.length === 1 ? "record" : "records"}
           </span>
         ) : null}
+        {resource.isStale && resource.fetchedAt ? (
+          <span
+            className="stale-badge"
+            title="Showing cached data, re-fetching in background"
+          >
+            Stale · {formatRelativeTime(resource.fetchedAt.getTime())}
+          </span>
+        ) : null}
       </div>
 
       {resource.status === "loading" ? <RelatedSkeleton /> : null}
@@ -158,6 +175,7 @@ export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
           onRetry={resource.retry}
           retryLabel={copy.errorRetry}
           compact
+          retryBackoffMs={retryBackoffMs}
         />
       ) : null}
 
@@ -171,7 +189,10 @@ export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
       ) : null}
 
       {resource.status === "success" && records.length > 0 ? (
-        <ul className="related-list" aria-label={copy.emptyTitle.replace("No ", "")}>
+        <ul
+          className="related-list"
+          aria-label={copy.emptyTitle.replace("No ", "")}
+        >
           {records.map((record, index) => (
             <RelatedRecordRow
               key={`${recordKey(record)}:${index}`}

@@ -4,9 +4,11 @@ import {
   detailsLookupName,
   formatDescription,
   formatNumber,
+  formatRelativeTime,
   parseDescription,
 } from "../lib/format";
-import { useResource } from "../hooks/useResource";
+import { useCachedResource } from "../hooks/useCachedResource";
+import { detailsCache } from "../lib/cache";
 import { DescriptionBody } from "./DescriptionBody";
 import { ErrorNotice } from "./ErrorNotice";
 import { Fact } from "./Fact";
@@ -15,6 +17,7 @@ import { UrlRow } from "./UrlRow";
 interface OverviewTabProps {
   record: DrugRecord;
   active: boolean;
+  retryBackoffMs?: number;
 }
 
 function DetailsSkeleton() {
@@ -34,12 +37,17 @@ function DetailsSkeleton() {
   );
 }
 
-export function OverviewTab({ record, active }: OverviewTabProps) {
+export function OverviewTab({
+  record,
+  active,
+  retryBackoffMs,
+}: OverviewTabProps) {
   const lookupName = detailsLookupName(record);
-  const detailsResource = useResource(
+  const detailsResource = useCachedResource(
     lookupName ? `details:${lookupName}` : null,
     active,
     () => api.getDetails(lookupName),
+    detailsCache,
   );
   const details = detailsResource.data;
 
@@ -85,9 +93,20 @@ export function OverviewTab({ record, active }: OverviewTabProps) {
       <section className="content-section">
         <div className="section-heading-row">
           <h3 className="section-heading">Full details</h3>
-          <code className="endpoint-code" title="Details lookup key">
-            passed={lookupName}
-          </code>
+          <div className="section-heading-meta">
+            <code className="endpoint-code" title="Details lookup key">
+              passed={lookupName}
+            </code>
+            {detailsResource.isStale && detailsResource.fetchedAt ? (
+              <span
+                className="stale-badge"
+                title="Showing cached data, re-fetching in background"
+              >
+                Stale ·{" "}
+                {formatRelativeTime(detailsResource.fetchedAt.getTime())}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         {detailsResource.status === "loading" ? <DetailsSkeleton /> : null}
@@ -98,6 +117,7 @@ export function OverviewTab({ record, active }: OverviewTabProps) {
             onRetry={detailsResource.retry}
             retryLabel="Retry details"
             compact
+            retryBackoffMs={retryBackoffMs}
           />
         ) : null}
 

@@ -159,4 +159,5 @@ pub struct RuntimeInfoDto {
     pub max_attempts: u32,
     pub verify_tls: bool,
     pub user_agent: String,
+    pub retry_backoff_ms: u64,
 }

@@ -121,18 +121,6 @@ declarations and the `@sabryio/orpc-tauri` error converter.
 
 ## Future Enhancements
 
-### Favorites and multi-drug comparison
-
-The highest-value workflow upgrade. Users frequently need to compare prices,
-active ingredients, manufacturers, and alternatives across a shortlist of
-medicines before making a decision. The app currently handles one record at a
-time.
-
-- **Favorites tray** — pin any result with a keyboard shortcut or toolbar button; persisted to disk via Tauri's store plugin. The tray lives in the sidebar alongside recents.
-- **Side-by-side comparison view** — select 2–4 pinned medicines and open a comparison table showing price, `price_number`, generic name, category, manufacturer, and available alternatives in aligned columns.
-- **Derived price-per-unit column** — calculate and display unit cost where `price_number` and a pack-size hint are available, so the comparison table is actionable, not just informational.
-- **Alternatives price table** — in the Alternatives tab, show an inline price comparison table instead of a plain list, so cost comparison is instant without pinning.
-
 ### Persistent cache, prefetch, and offline history
 
 The `DrugEyeClient` currently lives behind a single `Mutex<Option<DrugEyeClient>>`
@@ -178,7 +166,6 @@ app into a keyboard-first tool.
 ### App shell and operations
 
 - **Settings page** — expose `base_url`, `timeout_ms`, `verify_tls`, `user_agent` (all present in `RuntimeInfoDto`) as an editable form, removing the need to rebuild the binary when the server URL changes.
-- **Resizable panel layout** — a drag handle between `ResultsPanel` and `Inspector` for smaller screens or narrower windows.
 - **Multi-window detach** — pop the inspector out as a separate window for use on a second monitor while the main window stays on results.
 - **Auto-update** — wire Tauri's updater plugin to a GitHub release so the app self-updates silently.
 
