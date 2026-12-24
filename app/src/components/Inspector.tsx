@@ -1,10 +1,4 @@
-import {
-  Image as ImageIcon,
-  Info,
-  Layers,
-  Pill,
-  Sparkles,
-} from "lucide-react";
+import { Image as ImageIcon, Info, Layers, Pill, Sparkles } from "lucide-react";
 import {
   Tabs,
   TabsIndicator,
@@ -18,6 +12,8 @@ import { EmptyState } from "./EmptyState";
 import { ImageTab } from "./ImageTab";
 import { OverviewTab } from "./OverviewTab";
 import { RelatedTab } from "./RelatedTab";
+import { StarButton } from "./FavoritesSection";
+import { TrayButton } from "./ComparisonTray";
 
 const INSPECTOR_TABS: ReadonlyArray<{
   value: InspectorTab;
@@ -34,16 +30,29 @@ interface InspectorProps {
   record: DrugRecord | null;
   activeTab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
+  isInTray: boolean;
+  onToggleTray: () => void;
+  trayIsFull: boolean;
 }
 
 export function Inspector({
   record,
   activeTab,
   onTabChange,
+  isFavorite,
+  onToggleFavorite,
+  isInTray,
+  onToggleTray,
+  trayIsFull,
 }: InspectorProps) {
   if (!record) {
     return (
-      <section className="panel inspector-panel" aria-label="Medicine inspector">
+      <section
+        className="panel inspector-panel"
+        aria-label="Medicine inspector"
+      >
         <div className="inspector-placeholder">
           <EmptyState
             icon={Pill}
@@ -69,6 +78,17 @@ export function Inspector({
           {record.price ? (
             <span className="price-pill inspector-price">{record.price}</span>
           ) : null}
+          <StarButton
+            isFavorite={isFavorite}
+            onToggle={onToggleFavorite}
+            name={record.name}
+          />
+          <TrayButton
+            isInTray={isInTray}
+            isFull={trayIsFull}
+            onToggle={onToggleTray}
+            name={record.name}
+          />
         </div>
         <p className="inspector-sub" title={subtitle}>
           {subtitle}
@@ -92,10 +112,18 @@ export function Inspector({
           <TabsIndicator className="inspector-tab-indicator" />
         </TabsList>
 
-        <TabsPanel value="overview" className="inspector-panel-body" keepMounted>
+        <TabsPanel
+          value="overview"
+          className="inspector-panel-body"
+          keepMounted
+        >
           <OverviewTab record={record} active={activeTab === "overview"} />
         </TabsPanel>
-        <TabsPanel value="similars" className="inspector-panel-body" keepMounted>
+        <TabsPanel
+          value="similars"
+          className="inspector-panel-body"
+          keepMounted
+        >
           <RelatedTab
             kind="similars"
             gname={record.gname}

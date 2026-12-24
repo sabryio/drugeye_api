@@ -1,14 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
+import {
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+} from "@ui-sdk/react/resizable";
+import {
+  createDrawerController,
+  type DrawerController,
+} from "@ui-sdk/react/drawer";
+import { ComparisonDrawer } from "./components/ComparisonDrawer";
+import { ComparisonPanel } from "./components/ComparisonPanel";
+import { ComparisonTray } from "./components/ComparisonTray";
 import { Inspector } from "./components/Inspector";
 import { ResultsPanel, type ResultEntry } from "./components/ResultsPanel";
 import { SearchBar } from "./components/SearchBar";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
-import { useRecentSearches, type RecentSearch } from "./hooks/useRecentSearches";
+import { useFavorites } from "./hooks/useFavorites";
+import { useComparisonTray } from "./hooks/useComparisonTray";
+import {
+  useRecentSearches,
+  type RecentSearch,
+} from "./hooks/useRecentSearches";
 import { useResource } from "./hooks/useResource";
 import { useTheme } from "./hooks/useTheme";
+import { useWindowSize } from "./hooks/useWindowSize";
 import { useWindowReveal } from "./hooks/useWindowReveal";
 import {
   api,
@@ -37,6 +55,7 @@ const INITIAL_SEARCH: SearchUiState = {
 };
 
 const SEARCH_INPUT_ID = "drugeye-search";
+const WIDE_LAYOUT_MIN_WIDTH = 1280;
 
 function App() {
   const [term, setTerm] = useState("");
@@ -44,14 +63,26 @@ function App() {
   const [search, setSearch] = useState<SearchUiState>(INITIAL_SEARCH);
   const [selectedRecord, setSelectedRecord] = useState<DrugRecord | null>(null);
   const [activeTab, setActiveTab] = useState<InspectorTab>("overview");
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const searchRequestRef = useRef(0);
+  const drawerRef = useRef<DrawerController | null>(null);
 
   const { theme, toggleTheme } = useTheme();
   const { recent, remember, clear } = useRecentSearches();
+  const { favorites, add, remove, isFavorite, storeError } = useFavorites();
+  const { tray, addToTray, removeFromTray, isFull, isInTray } =
+    useComparisonTray();
+  const { width } = useWindowSize();
+  const isWide = width >= WIDE_LAYOUT_MIN_WIDTH;
   useWindowReveal();
   const runtime = useResource<RuntimeInfo>("runtime", true, () =>
     api.runtimeInfo(),
   );
+
+  if (drawerRef.current === null) {
+    drawerRef.current = createDrawerController();
+  }
+  const drawerController = drawerRef.current;
 
   const pending = search.phase === "loading";
 
@@ -133,6 +164,50 @@ function App() {
     void performSearch(search.query.term, search.query.button);
   };
 
+  const toggleFavorite = useCallback(
+    (record: DrugRecord) => {
+      if (isFavorite(record)) remove(record);
+      else add(record);
+    },
+    [add, remove, isFavorite],
+  );
+
+  const toggleTray = useCallback(
+    (record: DrugRecord) => {
+      if (isInTray(record)) removeFromTray(record);
+      else addToTray(record);
+    },
+    [addToTray, removeFromTray, isInTray],
+  );
+
+  const handleSelectFavorite = useCallback(
+    (record: DrugRecord) => {
+      const entry = resultEntries.find((candidate) =>
+        recordMatches(candidate.record, record),
+      );
+      setSelectedRecord(entry ? entry.record : record);
+      setActiveTab("overview");
+    },
+    [resultEntries],
+  );
+
+  const openComparison = useCallback(() => {
+    if (tray.length < 2) return;
+    setComparisonOpen(true);
+  }, [tray.length]);
+
+  const closeComparison = useCallback(() => {
+    setComparisonOpen(false);
+  }, []);
+
+  // The comparison stays open across the wide threshold switch; only its
+  // rendering mode (panel vs drawer) follows the window width (AC-9).
+
+  // The tray emptying collapses the bar and closes any open comparison.
+  useEffect(() => {
+    if (tray.length === 0) closeComparison();
+  }, [tray.length, closeComparison]);
+
   useEffect(() => {
     const focusSearch = () => {
       const input = document.getElementById(SEARCH_INPUT_ID);
@@ -170,7 +245,9 @@ function App() {
   const liveTitle =
     runtime.status === "error" && runtime.error
       ? runtime.error.message
-      : runtime.data?.base_url ?? "Reading DrugEye source configuration";
+      : (runtime.data?.base_url ?? "Reading DrugEye source configuration");
+
+  const comparisonVisible = comparisonOpen && tray.length >= 2;
 
   return (
     <div className="app-frame">
@@ -188,6 +265,10 @@ function App() {
           onRecentSearch={handleRecent}
           onClearRecent={clear}
           runtime={runtime}
+          favorites={favorites}
+          storeError={storeError}
+          onSelectFavorite={handleSelectFavorite}
+          onRemoveFavorite={remove}
         />
 
         <main className="main">
@@ -199,7 +280,11 @@ function App() {
               </span>
             </div>
             <div className="topbar-actions">
-              <div className="theme-toggle" role="group" aria-label="Appearance">
+              <div
+                className="theme-toggle"
+                role="group"
+                aria-label="Appearance"
+              >
                 <Sun
                   className={`theme-icon${theme === "light" ? " is-active" : ""}`}
                   size={15}
@@ -237,23 +322,93 @@ function App() {
             inputId={SEARCH_INPUT_ID}
           />
 
-          <div className="workbench">
-            <ResultsPanel
-              phase={search.phase}
-              output={search.output}
-              query={search.query}
-              error={search.error}
-              entries={resultEntries}
-              selectedValue={selectedValue}
-              onSelect={handleSelect}
-              onRetry={handleRetrySearch}
-            />
-            <Inspector
-              record={selectedRecord}
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
+          <div className="main-flow">
+            <Resizable
+              className="workbench resizable-workbench"
+              orientation="horizontal"
+              autoSaveId="drugeye.workbenchLayout"
+            >
+              <ResizablePanel
+                id="workbench-results"
+                className="resizable-panel"
+                defaultSize={comparisonVisible ? 25 : 43}
+                minSize={20}
+              >
+                <ResultsPanel
+                  phase={search.phase}
+                  output={search.output}
+                  query={search.query}
+                  error={search.error}
+                  entries={resultEntries}
+                  selectedValue={selectedValue}
+                  onSelect={handleSelect}
+                  onRetry={handleRetrySearch}
+                  isFavorite={isFavorite}
+                  onToggleFavorite={toggleFavorite}
+                  isInTray={isInTray}
+                  onToggleTray={toggleTray}
+                  trayIsFull={isFull}
+                />
+              </ResizablePanel>
+              <ResizableHandle className="resizable-handle" />
+              <ResizablePanel
+                id="workbench-inspector"
+                className="resizable-panel"
+                defaultSize={comparisonVisible ? 35 : 57}
+                minSize={24}
+              >
+                <Inspector
+                  record={selectedRecord}
+                  activeTab={activeTab}
+                  onTabChange={setActiveTab}
+                  isFavorite={
+                    selectedRecord !== null && isFavorite(selectedRecord)
+                  }
+                  onToggleFavorite={() => {
+                    if (selectedRecord) toggleFavorite(selectedRecord);
+                  }}
+                  isInTray={selectedRecord !== null && isInTray(selectedRecord)}
+                  onToggleTray={() => {
+                    if (selectedRecord) toggleTray(selectedRecord);
+                  }}
+                  trayIsFull={isFull}
+                />
+              </ResizablePanel>
+              {comparisonVisible && isWide ? (
+                <>
+                  <ResizableHandle className="resizable-handle" />
+                  <ResizablePanel
+                    id="workbench-comparison"
+                    className="resizable-panel"
+                    defaultSize={40}
+                    minSize={24}
+                  >
+                    <ComparisonPanel
+                      tray={tray}
+                      onRemove={removeFromTray}
+                      onClose={closeComparison}
+                    />
+                  </ResizablePanel>
+                </>
+              ) : null}
+            </Resizable>
+
+            <ComparisonTray
+              tray={tray}
+              onRemove={removeFromTray}
+              onCompare={openComparison}
             />
           </div>
+
+          {!isWide ? (
+            <ComparisonDrawer
+              controller={drawerController}
+              tray={tray}
+              onRemove={removeFromTray}
+              open={comparisonVisible}
+              onOpenChange={setComparisonOpen}
+            />
+          ) : null}
         </main>
       </div>
     </div>

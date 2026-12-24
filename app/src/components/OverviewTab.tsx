@@ -1,7 +1,13 @@
 import { Info } from "lucide-react";
 import { api, type DrugRecord } from "../lib/api";
-import { detailsLookupName, formatNumber } from "../lib/format";
+import {
+  detailsLookupName,
+  formatDescription,
+  formatNumber,
+  parseDescription,
+} from "../lib/format";
 import { useResource } from "../hooks/useResource";
+import { DescriptionBody } from "./DescriptionBody";
 import { ErrorNotice } from "./ErrorNotice";
 import { Fact } from "./Fact";
 import { UrlRow } from "./UrlRow";
@@ -106,9 +112,8 @@ export function OverviewTab({ record, active }: OverviewTabProps) {
                 <p className="inline-notice-text">
                   This can happen for records without a populated “More” page.
                   The lookup still ran against{" "}
-                  <span className="inline-code">{details.source_url}</span>
-                  {" "}({formatNumber(details.raw_html_length)} characters of
-                  HTML).
+                  <span className="inline-code">{details.source_url}</span> (
+                  {formatNumber(details.raw_html_length)} characters of HTML).
                 </p>
               </div>
             </div>
@@ -122,10 +127,18 @@ export function OverviewTab({ record, active }: OverviewTabProps) {
                   : undefined}
               </Fact>
               <Fact label="Category">{details.category}</Fact>
-              <Fact label="Description" wide>
-                <span className="description-text">
-                  {details.description}
-                </span>
+              <Fact
+                label="Description"
+                wide
+                copyValue={
+                  formatDescription(details.description).join("\n\n") ||
+                  undefined
+                }
+                copyLabel="Copy description"
+              >
+                <DescriptionBody
+                  sections={parseDescription(details.description)}
+                />
               </Fact>
               <Fact
                 label="Source URL"

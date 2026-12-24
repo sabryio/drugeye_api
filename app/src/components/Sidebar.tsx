@@ -10,10 +10,12 @@ import {
 import { Button } from "@ui-sdk/react/button";
 import type { ResourceResult } from "../hooks/useResource";
 import type { RecentSearch } from "../hooks/useRecentSearches";
+import type { FavoriteRecord, FavoritesError } from "../hooks/useFavorites";
 import { SEARCH_MODE_BY_VALUE } from "../lib/constants";
 import { formatRelativeTime, formatNumber, hostOf } from "../lib/format";
 import type { InspectorTab } from "../lib/types";
-import type { RuntimeInfo } from "../lib/api";
+import type { RuntimeInfo, DrugRecord } from "../lib/api";
+import { FavoritesSection } from "./FavoritesSection";
 
 const NAV_ITEMS: ReadonlyArray<{
   value: InspectorTab;
@@ -34,6 +36,10 @@ interface SidebarProps {
   onRecentSearch: (item: RecentSearch) => void;
   onClearRecent: () => void;
   runtime: ResourceResult<RuntimeInfo>;
+  favorites: FavoriteRecord[];
+  storeError: FavoritesError | null;
+  onSelectFavorite: (record: DrugRecord) => void;
+  onRemoveFavorite: (record: DrugRecord) => void;
 }
 
 function RuntimeCard({ runtime }: { runtime: ResourceResult<RuntimeInfo> }) {
@@ -121,6 +127,10 @@ export function Sidebar({
   onRecentSearch,
   onClearRecent,
   runtime,
+  favorites,
+  storeError,
+  onSelectFavorite,
+  onRemoveFavorite,
 }: SidebarProps) {
   return (
     <aside className="sidebar">
@@ -151,7 +161,10 @@ export function Sidebar({
         </div>
       </nav>
 
-      <section className="sidebar-section recent-section" aria-label="Recent searches">
+      <section
+        className="sidebar-section recent-section"
+        aria-label="Recent searches"
+      >
         <div className="sidebar-label-row">
           <p className="sidebar-label">Recent searches</p>
           {recent.length > 0 ? (
@@ -182,7 +195,11 @@ export function Sidebar({
                     onClick={() => onRecentSearch(item)}
                     title={`Search for “${item.term}” with ${mode.label}`}
                   >
-                    <Clock className="recent-icon" size={14} aria-hidden="true" />
+                    <Clock
+                      className="recent-icon"
+                      size={14}
+                      aria-hidden="true"
+                    />
                     <span className="recent-term">{item.term}</span>
                     <span className="recent-mode">{mode.shortLabel}</span>
                     <span className="recent-time">
@@ -195,6 +212,13 @@ export function Sidebar({
           </ul>
         )}
       </section>
+
+      <FavoritesSection
+        favorites={favorites}
+        storeError={storeError}
+        onSelect={onSelectFavorite}
+        onRemove={onRemoveFavorite}
+      />
 
       <div className="sidebar-spacer" />
       <RuntimeCard runtime={runtime} />

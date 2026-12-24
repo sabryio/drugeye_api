@@ -54,8 +54,7 @@ export const SEARCH_MODES: readonly SearchMode[] = [
     label: "Help",
     shortLabel: "Help",
     postedField: "BtnHelp=H",
-    description:
-      "Opens the site’s help page, which contains no results table.",
+    description: "Opens the site's help page, which contains no results table.",
   },
 ];
 
@@ -79,3 +78,5 @@ export const EXAMPLE_TERMS = [
   "amoxicillin",
   "vitamin c",
 ] as const;
+
+export const FAVORITES_STORE_KEY = "drugeye.favorites";

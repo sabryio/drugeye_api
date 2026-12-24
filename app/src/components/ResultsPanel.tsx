@@ -1,20 +1,22 @@
-import {
-  Check,
-  LoaderCircle,
-  ScanSearch,
-  SearchX,
-} from "lucide-react";
+import { Check, LoaderCircle, ScanSearch, SearchX } from "lucide-react";
 import {
   Listbox,
   ListboxItem,
   ListboxItemIndicator,
 } from "@ui-sdk/react/listbox";
-import type { AppErrorInfo, DrugRecord, SearchButton, SearchOutput } from "../lib/api";
+import type {
+  AppErrorInfo,
+  DrugRecord,
+  SearchButton,
+  SearchOutput,
+} from "../lib/api";
 import { SEARCH_MODE_BY_VALUE } from "../lib/constants";
 import { formatNumber } from "../lib/format";
 import type { SearchPhase } from "../lib/types";
 import { EmptyState } from "./EmptyState";
 import { ErrorNotice } from "./ErrorNotice";
+import { StarButton } from "./FavoritesSection";
+import { TrayButton } from "./ComparisonTray";
 
 export interface ResultEntry {
   id: string;
@@ -30,6 +32,11 @@ interface ResultsPanelProps {
   selectedValue: string | null;
   onSelect: (value: string | null) => void;
   onRetry: () => void;
+  isFavorite: (record: DrugRecord) => boolean;
+  onToggleFavorite: (record: DrugRecord) => void;
+  isInTray: (record: DrugRecord) => boolean;
+  onToggleTray: (record: DrugRecord) => void;
+  trayIsFull: boolean;
 }
 
 function ResultsSkeleton() {
@@ -93,6 +100,11 @@ export function ResultsPanel({
   selectedValue,
   onSelect,
   onRetry,
+  isFavorite,
+  onToggleFavorite,
+  isInTray,
+  onToggleTray,
+  trayIsFull,
 }: ResultsPanelProps) {
   const mode = output
     ? SEARCH_MODE_BY_VALUE[output.button]
@@ -158,18 +170,18 @@ export function ResultsPanel({
           </div>
         ) : null}
 
-        {phase === "success" && output && entries.length === 0 ? (
-          (() => {
-            const copy = emptyResultCopy(output.button, output.term);
-            return (
-              <EmptyState
-                icon={SearchX}
-                title={copy.title}
-                description={copy.description}
-              />
-            );
-          })()
-        ) : null}
+        {phase === "success" && output && entries.length === 0
+          ? (() => {
+              const copy = emptyResultCopy(output.button, output.term);
+              return (
+                <EmptyState
+                  icon={SearchX}
+                  title={copy.title}
+                  description={copy.description}
+                />
+              );
+            })()
+          : null}
 
         {phase === "success" && entries.length > 0 ? (
           <Listbox
@@ -214,6 +226,19 @@ export function ResultsPanel({
                     {record.price ? (
                       <span className="price-pill">{record.price}</span>
                     ) : null}
+                    <StarButton
+                      isFavorite={isFavorite(record)}
+                      onToggle={() => onToggleFavorite(record)}
+                      name={record.name}
+                      size={14}
+                    />
+                    <TrayButton
+                      isInTray={isInTray(record)}
+                      isFull={trayIsFull}
+                      onToggle={() => onToggleTray(record)}
+                      name={record.name}
+                      size={14}
+                    />
                     <ListboxItemIndicator className="result-check">
                       <Check size={14} aria-hidden="true" />
                     </ListboxItemIndicator>
