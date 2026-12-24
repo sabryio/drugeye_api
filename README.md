@@ -360,6 +360,9 @@ bun run tauri build
 - **Theme** - light/dark Fluent tokens persisted in `localStorage`
   (`drugeye.theme`), with Mica-like backdrop, rounded cards, and Segoe UI
   Variable typography.
+- **Flash-free startup** - the native window stays hidden until the themed
+  first React frame is ready, with an inline theme-aware canvas paint and a
+  Rust page-load fallback so startup never exposes a white WebView2 canvas.
 
 IPC routes match the Tauri command names (`search`, `get_details`,
 `get_similars`, `get_alternatives`, `get_image_info`, `runtime_info`) with an
@@ -441,7 +444,13 @@ scripts/reverse_engineer_the_20261223_121654/
   physical double-click maximize/restore, physical maximize/restore and
   minimize buttons, close control exiting the process cleanly, Windows 11
   rounded corners/shadow, dark and light title bars, and live status pill
-  updates (`Live · www.drugeye.pharorg.com`).
+  updates (`Live · www.drugeye.pharorg.com`). Startup reveal was verified by
+  sampling the screen center every ~5 ms during cold launch in both persisted
+  themes: the window remains hidden until the themed frame is ready and no
+  white (`255,255,255`) frame appears (dark resolves to `#12141a` canvas /
+  `#20242b` content, light to `#eef1f6`/`#fbfbfd`); search still returns 10
+  `paracetamol` results, maximize/restore and the status pill remain functional,
+  and the theme switch updates both `<html data-theme>` and the native theme.
 
 ## How RAE was set up
 

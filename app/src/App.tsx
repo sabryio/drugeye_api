@@ -9,6 +9,7 @@ import { TitleBar } from "./components/TitleBar";
 import { useRecentSearches, type RecentSearch } from "./hooks/useRecentSearches";
 import { useResource } from "./hooks/useResource";
 import { useTheme } from "./hooks/useTheme";
+import { useWindowReveal } from "./hooks/useWindowReveal";
 import {
   api,
   toErrorInfo,
@@ -47,6 +48,7 @@ function App() {
 
   const { theme, toggleTheme } = useTheme();
   const { recent, remember, clear } = useRecentSearches();
+  useWindowReveal();
   const runtime = useResource<RuntimeInfo>("runtime", true, () =>
     api.runtimeInfo(),
   );

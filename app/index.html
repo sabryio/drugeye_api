@@ -10,19 +10,48 @@
     />
     <title>DrugEye — Medicine Catalog Explorer</title>
     <script>
-      try {
-        var storedTheme = localStorage.getItem("drugeye.theme");
-        var resolvedTheme =
-          storedTheme === "light" || storedTheme === "dark"
-            ? storedTheme
-            : window.matchMedia("(prefers-color-scheme: dark)").matches
+      (function () {
+        let resolvedTheme = "light";
+        try {
+          const storedTheme = localStorage.getItem("drugeye.theme");
+          resolvedTheme =
+            storedTheme === "light" || storedTheme === "dark"
+              ? storedTheme
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
+        } catch (error) {
+          resolvedTheme =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches
               ? "dark"
               : "light";
-        document.documentElement.dataset.theme = resolvedTheme;
-      } catch (error) {
-        document.documentElement.dataset.theme = "light";
-      }
+        }
+        let root = document.documentElement;
+        root.dataset.theme = resolvedTheme;
+        root.style.colorScheme = resolvedTheme;
+      })();
     </script>
+    <!-- Paint the themed canvas before the bundled stylesheet arrives. -->
+    <style>
+      html {
+        background-color: #eef1f6;
+        color-scheme: light;
+      }
+      html[data-theme="dark"] {
+        background-color: #12141a;
+        color-scheme: dark;
+      }
+      html,
+      body,
+      #root {
+        min-height: 100%;
+      }
+      body {
+        margin: 0;
+        background-color: inherit;
+      }
+    </style>
   </head>
 
   <body>

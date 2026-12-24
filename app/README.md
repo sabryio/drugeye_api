@@ -29,6 +29,11 @@ the single implementation of the live DrugEye protocol.
   header, centered live-source status, and themed minimize, maximize/restore,
   and close controls. The icon source is `public/drugeye.svg`; regenerate all
   platform assets with `bun run tauri icon public/drugeye.svg`.
+- Flash-free startup: the native window is created hidden and non-white
+  (`backgroundColor: "#12141a"`), `index.html` paints the resolved theme
+  background before the bundled CSS loads, and `useWindowReveal` shows the
+  window after React commits the first themed frame. A Rust page-load fallback
+  reveals the window even if the frontend fails to boot.
 
 ## Commands
 
@@ -74,6 +79,7 @@ app/
     hooks/
       useResource.ts       lazy, cached, race-safe async resources
       useTheme.ts          persisted light/dark theme
+      useWindowReveal.ts   reveals the hidden startup window after first themed paint
       useRecentSearches.ts persisted recent searches
     components/
       TitleBar.tsx         custom Fluent window chrome (drag region + window controls)
@@ -126,11 +132,19 @@ declarations and the `@sabryio/orpc-tauri` error converter.
   space) and double-click maximize/restore through Tauri; buttons inside the
   bar remain clickable. `capabilities/default.json` adds explicit
   `core:window` permissions for `start-dragging`, `minimize`,
-  `toggle-maximize`, `close`, `is-maximized`, and `set-theme` on top of
-  `core:default`.
+  `toggle-maximize`, `close`, `is-maximized`, `set-theme`, and `show` on top
+  of `core:default`.
 - `window_chrome.rs` asks DWM for rounded corners
   (`DWMWA_WINDOW_CORNER_PREFERENCE`) and removes the default border color
   (`DWMWA_BORDER_COLOR`) so the custom title bar sits flush with the Windows 11
   shadow frame from `"shadow": true`. `useTheme` also calls
   `getCurrentWindow().setTheme(theme)` so native menus and frame effects follow
   the in-app theme toggle.
+- Startup uses `"visible": false` in `tauri.conf.json` so WebView2 never shows
+  an unstyled white canvas. The inline script/style in `index.html` resolves
+  the persisted or system theme and paints `#12141a` (dark) or `#eef1f6`
+  (light) before the React bundle mounts. `useWindowReveal.ts` calls
+  `getCurrentWindow().show()` on the first animation frame with a 160 ms timer
+  fallback (hidden webviews can throttle `requestAnimationFrame`), while
+  `lib.rs` schedules a 1.5 s `on_page_load`/`PageLoadEvent::Finished` fallback
+  so a failed renderer cannot leave the window hidden.
