@@ -115,29 +115,29 @@ src/drugeye/
 Settings come from `DRUGEYE_*` environment variables or `.env` (see
 `.env.example`); explicit constructor arguments win over both.
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `DRUGEYE_BASE_URL` | `http://www.drugeye.pharorg.com/drugeyeapp/android-search` | App base URL |
-| `DRUGEYE_TIMEOUT` | `20` | Read timeout (seconds) |
-| `DRUGEYE_CONNECT_TIMEOUT` | `8` | Connect timeout (seconds) |
-| `DRUGEYE_MAX_ATTEMPTS` | `6` | Attempts per HTTP request |
-| `DRUGEYE_RETRY_BACKOFF` | `0.8` | Linear backoff between retries (seconds) |
-| `DRUGEYE_VERIFY_TLS` | `1` | Verify TLS certificates (only relevant for `https://`) |
-| `DRUGEYE_USER_AGENT` | Chrome 120 UA | Browser User-Agent header |
-| `DRUGEYE_LOG_LEVEL` | `INFO` | structlog filtering level |
-| `DRUGEYE_LOG_JSON` | `0` | `1` emits one JSON log line per event |
+| Variable                  | Default                                                    | Meaning                                                |
+| ------------------------- | ---------------------------------------------------------- | ------------------------------------------------------ |
+| `DRUGEYE_BASE_URL`        | `http://www.drugeye.pharorg.com/drugeyeapp/android-search` | App base URL                                           |
+| `DRUGEYE_TIMEOUT`         | `20`                                                       | Read timeout (seconds)                                 |
+| `DRUGEYE_CONNECT_TIMEOUT` | `8`                                                        | Connect timeout (seconds)                              |
+| `DRUGEYE_MAX_ATTEMPTS`    | `6`                                                        | Attempts per HTTP request                              |
+| `DRUGEYE_RETRY_BACKOFF`   | `0.8`                                                      | Linear backoff between retries (seconds)               |
+| `DRUGEYE_VERIFY_TLS`      | `1`                                                        | Verify TLS certificates (only relevant for `https://`) |
+| `DRUGEYE_USER_AGENT`      | Chrome 120 UA                                              | Browser User-Agent header                              |
+| `DRUGEYE_LOG_LEVEL`       | `INFO`                                                     | structlog filtering level                              |
+| `DRUGEYE_LOG_JSON`        | `0`                                                        | `1` emits one JSON log line per event                  |
 
 ## Reverse-engineered API
 
 Base: `http://www.drugeye.pharorg.com/drugeyeapp/android-search/`
 
-| Endpoint | Method | Purpose |
-| --- | --- | --- |
-| `drugeye-android-live-go.aspx` | `GET` | Search page; returns session cookies and the hidden ASP.NET fields (`__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__EVENTVALIDATION`). |
-| `drugeye-android-live-go.aspx` | `POST` | Form postback. Fields: the hidden fields above, `ttt` (search text), `TttHelper`, and one submit button (see below). Response HTML contains `<table id="MyTable">` with the results. |
-| `drugeye-android-live-go.aspx` | `GET` | `?gname=<code>geno` → similar drugs; `?gname=<code>alto` → alternatives. Same results table markup. |
-| `apiforus/gi.aspx?passed=<drug name>` | `GET` | "More" details page. `MyTable` rows: name + price, a long description, a green category row. An unknown name returns an empty table. |
-| `drugeye-show-image.aspx?gname=<image id>` | `GET` | Renders `<img src="../../../drugeye_custom_images/<image id>.jpg">`. |
+| Endpoint                                   | Method | Purpose                                                                                                                                                                              |
+| ------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `drugeye-android-live-go.aspx`             | `GET`  | Search page; returns session cookies and the hidden ASP.NET fields (`__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__EVENTVALIDATION`).                                                     |
+| `drugeye-android-live-go.aspx`             | `POST` | Form postback. Fields: the hidden fields above, `ttt` (search text), `TttHelper`, and one submit button (see below). Response HTML contains `<table id="MyTable">` with the results. |
+| `drugeye-android-live-go.aspx`             | `GET`  | `?gname=<code>geno` → similar drugs; `?gname=<code>alto` → alternatives. Same results table markup.                                                                                  |
+| `apiforus/gi.aspx?passed=<drug name>`      | `GET`  | "More" details page. `MyTable` rows: name + price, a long description, a green category row. An unknown name returns an empty table.                                                 |
+| `drugeye-show-image.aspx?gname=<image id>` | `GET`  | Renders `<img src="../../../drugeye_custom_images/<image id>.jpg">`.                                                                                                                 |
 
 ### Search result row layout
 
@@ -154,14 +154,14 @@ Each result in `MyTable` is five `<tr>` rows:
 Names/values observed in the page markup, configurable via
 `client.search(term, button=...)`:
 
-| `button` | Posted field | Observed for `"paracetamol"` |
-| --- | --- | --- |
-| `search` (default) | `b1=search` | 10 results |
-| `g` | `BG=G` | 100 generic-name results |
-| `ex` | `BtnSearchEx=Ex` | 0 results |
-| `p` | `BP=P` | 0 results |
-| `ph` | `Button1=PH` | 1 unrelated result |
-| `help` | `BtnHelp=H` | help page, no results |
+| `button`           | Posted field     | Observed for `"paracetamol"` |
+| ------------------ | ---------------- | ---------------------------- |
+| `search` (default) | `b1=search`      | 10 results                   |
+| `g`                | `BG=G`           | 100 generic-name results     |
+| `ex`               | `BtnSearchEx=Ex` | 0 results                    |
+| `p`                | `BP=P`           | 0 results                    |
+| `ph`               | `Button1=PH`     | 1 unrelated result           |
+| `help`             | `BtnHelp=H`      | help page, no results        |
 
 Button semantics are not documented by the site; `search` and `g` are the
 useful ones observed. The endpoint URL-encodes spaces as `%20` in Python
@@ -345,14 +345,21 @@ bun run tauri build
   focus.
 - **Results + Inspector** - keyboard-navigable result listbox beside tabbed
   **Overview**, **Similars**, **Alternatives**, and **Image** panels. Each tab
-  lazy-loads and caches its Rust command result; loading, empty, and error
-  states are rendered inline with retry actions.
+  fetches and caches its Rust command result via TanStack Query; loading, empty,
+  and error states are rendered inline with retry actions.
 - **Overview** - catalog facts, full `gi.aspx` details (`passed=` key derived
-  from `more_title` when present), and copyable record endpoints.
+  from `more_title` when present), stale badge, and copyable record endpoints.
 - **Similars / Alternatives** - generic lists from `?gname=<code>geno` and
-  `?gname=<code>alto` using the existing fresh-session retry logic.
+  `?gname=<code>alto` using the existing fresh-session retry logic, with stale
+  badge support.
 - **Image** - preview with source fallback, optional "Check file exists" HEAD
   probe, and copyable image URLs (no external opener plugin).
+- **Persistent cache** - TanStack Query with `@tanstack/react-query-persist-client`
+  and a thin `@tauri-apps/plugin-store` adapter persists the full query cache to
+  `drugeye-cache-query.json`; results appear instantly on reopen with a stale
+  badge until the background refetch completes.
+- **Prefetch on selection** - selecting a result prefetches its details,
+  similars, and alternatives so inspector tabs open without a loading skeleton.
 - **Custom Fluent title bar + app icon** - draggable undecorated window chrome
   with the DrugEye eye/capsule brand icon, centered live-source status, and
   native-feeling minimize, maximize/restore, and close controls; generated
@@ -395,7 +402,7 @@ rust/src/
   factory.rs, client.rs, cli.rs, main.rs, lib.rs
 rust/tests/parsing.rs   # fixture-based parsing tests
 app/                    # Tauri 2 + React 19 desktop explorer (Bun, oRPC, ui-sdk)
-  src/                  # React UI, oRPC contract/client, hooks, Fluent styles
+  src/                  # React UI, oRPC contract/client, contexts, hooks, Fluent styles
   src-tauri/            # Tauri commands, DTOs, AppError, DWM window chrome, icons
   public/, index.html   # favicon + Vite entry
 scripts/reverse_engineer_the_20261223_121654/
