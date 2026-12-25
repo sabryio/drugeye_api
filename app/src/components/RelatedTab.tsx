@@ -1,8 +1,8 @@
 import { Layers, SearchX, Sparkles, Tag } from "lucide-react";
-import { api, type DrugRecord } from "../lib/api";
-import { useCachedResource } from "../hooks/useCachedResource";
+import { useQuery } from "@tanstack/react-query";
+import { orpc } from "../rpc/orpc";
+import { toErrorInfo, type DrugRecord } from "../lib/api";
 import { formatNumber, formatRelativeTime, recordKey } from "../lib/format";
-import { gnameCache } from "../lib/cache";
 import { EmptyState } from "./EmptyState";
 import { ErrorNotice } from "./ErrorNotice";
 
@@ -12,7 +12,6 @@ interface RelatedTabProps {
   kind: RelatedKind;
   gname: string | undefined;
   active: boolean;
-  retryBackoffMs?: number;
 }
 
 const KIND_COPY: Record<
@@ -99,24 +98,28 @@ function RelatedRecordRow({
   );
 }
 
-export function RelatedTab({
-  kind,
-  gname,
-  active,
-  retryBackoffMs,
-}: RelatedTabProps) {
+export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
   const code = gname?.trim() ?? "";
   const copy = KIND_COPY[kind];
   const Icon = copy.icon;
 
-  const cacheKey = code ? `gname:${code}:${copy.endpointSuffix}` : null;
-  const resource = useCachedResource(
-    cacheKey,
-    active,
-    () =>
-      kind === "similars" ? api.getSimilars(code) : api.getAlternatives(code),
-    gnameCache,
-  );
+  const similarsQuery = useQuery({
+    ...orpc.get_similars.queryOptions({ input: { input: { gname: code } } }),
+    enabled: active && kind === "similars" && Boolean(code),
+  });
+
+  const alternativesQuery = useQuery({
+    ...orpc.get_alternatives.queryOptions({
+      input: { input: { gname: code } },
+    }),
+    enabled: active && kind === "alternatives" && Boolean(code),
+  });
+
+  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
+  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
+
+  const resource = kind === "similars" ? similarsQuery : alternativesQuery;
+  const isStale = resource.isStale && resource.dataUpdatedAt > 0;
 
   if (!code) {
     return (
@@ -157,22 +160,22 @@ export function RelatedTab({
             {records.length === 1 ? "record" : "records"}
           </span>
         ) : null}
-        {resource.isStale && resource.fetchedAt ? (
+        {isStale ? (
           <span
             className="stale-badge"
             title="Showing cached data, re-fetching in background"
           >
-            Stale · {formatRelativeTime(resource.fetchedAt.getTime())}
+            Stale · {formatRelativeTime(resource.dataUpdatedAt)}
           </span>
         ) : null}
       </div>
 
-      {resource.status === "loading" ? <RelatedSkeleton /> : null}
+      {resource.status === "pending" ? <RelatedSkeleton /> : null}
 
       {resource.status === "error" && resource.error ? (
         <ErrorNotice
-          error={resource.error}
-          onRetry={resource.retry}
+          error={toErrorInfo(resource.error)}
+          onRetry={() => void resource.refetch()}
           retryLabel={copy.errorRetry}
           compact
           retryBackoffMs={retryBackoffMs}

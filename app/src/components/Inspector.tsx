@@ -8,6 +8,7 @@ import {
 } from "@ui-sdk/react/tabs";
 import type { DrugRecord } from "../lib/api";
 import { isInspectorTab, type InspectorTab } from "../lib/types";
+import { useInspectorTab } from "../context/InspectorContext";
 import { EmptyState } from "./EmptyState";
 import { ImageTab } from "./ImageTab";
 import { OverviewTab } from "./OverviewTab";
@@ -28,27 +29,23 @@ const INSPECTOR_TABS: ReadonlyArray<{
 
 interface InspectorProps {
   record: DrugRecord | null;
-  activeTab: InspectorTab;
-  onTabChange: (tab: InspectorTab) => void;
   isFavorite: boolean;
   onToggleFavorite: () => void;
   isInTray: boolean;
   onToggleTray: () => void;
   trayIsFull: boolean;
-  retryBackoffMs?: number;
 }
 
 export function Inspector({
   record,
-  activeTab,
-  onTabChange,
   isFavorite,
   onToggleFavorite,
   isInTray,
   onToggleTray,
   trayIsFull,
-  retryBackoffMs,
 }: InspectorProps) {
+  const { activeTab, setActiveTab } = useInspectorTab();
+
   if (!record) {
     return (
       <section
@@ -101,7 +98,7 @@ export function Inspector({
         className="inspector-tabs"
         value={activeTab}
         onValueChange={(value) => {
-          if (value && isInspectorTab(value)) onTabChange(value);
+          if (value && isInspectorTab(value)) setActiveTab(value);
         }}
       >
         <TabsList className="inspector-tablist" aria-label="Inspector views">
@@ -119,11 +116,7 @@ export function Inspector({
           className="inspector-panel-body"
           keepMounted
         >
-          <OverviewTab
-            record={record}
-            active={activeTab === "overview"}
-            retryBackoffMs={retryBackoffMs}
-          />
+          <OverviewTab record={record} active={activeTab === "overview"} />
         </TabsPanel>
         <TabsPanel
           value="similars"
@@ -134,7 +127,6 @@ export function Inspector({
             kind="similars"
             gname={record.gname}
             active={activeTab === "similars"}
-            retryBackoffMs={retryBackoffMs}
           />
         </TabsPanel>
         <TabsPanel
@@ -146,15 +138,10 @@ export function Inspector({
             kind="alternatives"
             gname={record.gname}
             active={activeTab === "alternatives"}
-            retryBackoffMs={retryBackoffMs}
           />
         </TabsPanel>
         <TabsPanel value="image" className="inspector-panel-body" keepMounted>
-          <ImageTab
-            record={record}
-            active={activeTab === "image"}
-            retryBackoffMs={retryBackoffMs}
-          />
+          <ImageTab record={record} active={activeTab === "image"} />
         </TabsPanel>
       </Tabs>
     </section>

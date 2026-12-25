@@ -1,13 +1,9 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { ResourceStatus } from "../hooks/useResource";
-
-interface TitleBarProps {
-  liveLabel: string;
-  liveStatus: ResourceStatus;
-  liveTitle: string;
-}
+import { useQuery } from "@tanstack/react-query";
+import { orpc } from "../rpc/orpc";
+import { hostOf } from "../lib/format";
 
 function MinimizeGlyph() {
   return (
@@ -46,8 +42,23 @@ function CloseGlyph() {
  * Custom Fluent window chrome: draggable brand header, live source status,
  * and native-behaving minimize, maximize/restore, and close controls.
  */
-export function TitleBar({ liveLabel, liveStatus, liveTitle }: TitleBarProps) {
+export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
+  const { data: runtimeInfo, status } = useQuery(
+    orpc.runtime_info.queryOptions(),
+  );
+
+  const runtimeHost = runtimeInfo ? hostOf(runtimeInfo.base_url) : null;
+  const liveLabel =
+    status === "success"
+      ? `Live · ${runtimeHost ?? "DrugEye"}`
+      : status === "error"
+        ? "Source offline"
+        : "Connecting…";
+  const liveTitle =
+    status === "error"
+      ? "The source configuration could not be loaded"
+      : (runtimeInfo?.base_url ?? "Reading DrugEye source configuration");
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -125,7 +136,7 @@ export function TitleBar({ liveLabel, liveStatus, liveTitle }: TitleBarProps) {
       </div>
 
       <div
-        className={`titlebar-status titlebar-status-${liveStatus}`}
+        className={`titlebar-status titlebar-status-${status}`}
         role="status"
         aria-live="polite"
         title={liveTitle}
@@ -134,7 +145,11 @@ export function TitleBar({ liveLabel, liveStatus, liveTitle }: TitleBarProps) {
         <span className="titlebar-status-text">{liveLabel}</span>
       </div>
 
-      <div className="titlebar-controls" role="group" aria-label="Window controls">
+      <div
+        className="titlebar-controls"
+        role="group"
+        aria-label="Window controls"
+      >
         <button
           type="button"
           className="window-control window-control-minimize"

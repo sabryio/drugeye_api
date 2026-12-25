@@ -5,10 +5,11 @@ import {
   Image as ImageIcon,
   Tag,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import { api, type DrugRecord } from "../lib/api";
-import { useResource } from "../hooks/useResource";
+import { orpc } from "../rpc/orpc";
+import { toErrorInfo, type DrugRecord } from "../lib/api";
 import { EmptyState } from "./EmptyState";
 import { ErrorNotice } from "./ErrorNotice";
 import { Fact } from "./Fact";
@@ -18,20 +19,23 @@ import { UrlRow } from "./UrlRow";
 interface ImageTabProps {
   record: DrugRecord;
   active: boolean;
-  retryBackoffMs?: number;
 }
 
-export function ImageTab({ record, active, retryBackoffMs }: ImageTabProps) {
+export function ImageTab({ record, active }: ImageTabProps) {
   const [checkExists, setCheckExists] = useState(false);
   const code = record.gname?.trim() ?? "";
 
-  const resource = useResource(
-    code ? `image:${code}:${checkExists ? "probe" : "quick"}` : null,
-    active && Boolean(code),
-    () => api.getImageInfo(code, checkExists),
-  );
+  const imageQuery = useQuery({
+    ...orpc.get_image_info.queryOptions({
+      input: { input: { gname: code, check_exists: checkExists } },
+    }),
+    enabled: active && Boolean(code),
+  });
 
-  const info = resource.data;
+  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
+  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
+
+  const info = imageQuery.data;
   const sourceCount = useMemo(() => {
     if (!info) return 0;
     return new Set(
@@ -77,7 +81,7 @@ export function ImageTab({ record, active, retryBackoffMs }: ImageTabProps) {
         </Field>
       </div>
 
-      {resource.status === "loading" ? (
+      {imageQuery.status === "pending" ? (
         <div className="image-loading" aria-hidden="true">
           <div className="image-frame image-frame-loading">
             <span className="skeleton skeleton-image" />
@@ -101,17 +105,17 @@ export function ImageTab({ record, active, retryBackoffMs }: ImageTabProps) {
         </div>
       ) : null}
 
-      {resource.status === "error" && resource.error ? (
+      {imageQuery.status === "error" && imageQuery.error ? (
         <ErrorNotice
-          error={resource.error}
-          onRetry={resource.retry}
+          error={toErrorInfo(imageQuery.error)}
+          onRetry={() => void imageQuery.refetch()}
           retryLabel="Retry image info"
           compact
           retryBackoffMs={retryBackoffMs}
         />
       ) : null}
 
-      {resource.status === "success" && info ? (
+      {imageQuery.status === "success" && info ? (
         <div className="image-result">
           <ImagePreview info={info} alt={`Product image for ${record.name}`} />
 

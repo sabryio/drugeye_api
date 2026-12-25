@@ -7,14 +7,16 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
-import type { ResourceResult } from "../hooks/useResource";
+import { orpc } from "../rpc/orpc";
 import type { RecentSearch } from "../hooks/useRecentSearches";
 import type { FavoriteRecord, FavoritesError } from "../hooks/useFavorites";
 import { SEARCH_MODE_BY_VALUE } from "../lib/constants";
 import { formatRelativeTime, formatNumber, hostOf } from "../lib/format";
 import type { InspectorTab } from "../lib/types";
-import type { RuntimeInfo, DrugRecord } from "../lib/api";
+import type { DrugRecord } from "../lib/api";
+import { useInspectorTab } from "../context/InspectorContext";
 import { FavoritesSection } from "./FavoritesSection";
 
 const NAV_ITEMS: ReadonlyArray<{
@@ -29,21 +31,24 @@ const NAV_ITEMS: ReadonlyArray<{
 ];
 
 interface SidebarProps {
-  activeTab: InspectorTab;
-  onTabChange: (tab: InspectorTab) => void;
   hasSelection: boolean;
   recent: RecentSearch[];
   onRecentSearch: (item: RecentSearch) => void;
   onClearRecent: () => void;
-  runtime: ResourceResult<RuntimeInfo>;
   favorites: FavoriteRecord[];
   storeError: FavoritesError | null;
   onSelectFavorite: (record: DrugRecord) => void;
   onRemoveFavorite: (record: DrugRecord) => void;
 }
 
-function RuntimeCard({ runtime }: { runtime: ResourceResult<RuntimeInfo> }) {
-  const info = runtime.data;
+function RuntimeCard() {
+  const {
+    data: info,
+    status,
+    error,
+    refetch,
+  } = useQuery(orpc.runtime_info.queryOptions());
+
   const host = info ? hostOf(info.base_url) : "drugeye.pharorg.com";
 
   return (
@@ -59,47 +64,47 @@ function RuntimeCard({ runtime }: { runtime: ResourceResult<RuntimeInfo> }) {
           </span>
         </div>
         <span
-          className={`status-pill status-pill-${runtime.status}`}
+          className={`status-pill status-pill-${status}`}
           title={
-            runtime.status === "success"
+            status === "success"
               ? "Connected to the DrugEye site configuration"
-              : runtime.status === "error"
+              : status === "error"
                 ? "The source configuration could not be loaded"
                 : "Reading source configuration"
           }
         >
           <span className="status-dot" aria-hidden="true" />
-          {runtime.status === "success"
+          {status === "success"
             ? "Live"
-            : runtime.status === "error"
+            : status === "error"
               ? "Offline"
               : "Connecting"}
         </span>
       </div>
 
-      {runtime.status === "loading" ? (
+      {status === "pending" ? (
         <div className="source-skeleton" aria-hidden="true">
           <span className="skeleton skeleton-line" />
           <span className="skeleton skeleton-line skeleton-line-short" />
         </div>
       ) : null}
 
-      {runtime.status === "error" && runtime.error ? (
+      {status === "error" && error ? (
         <div className="source-error">
-          <p className="source-error-text" title={runtime.error.message}>
-            {runtime.error.message}
+          <p className="source-error-text" title={error.message}>
+            {error.message}
           </p>
           <Button
             type="button"
             className="secondary-button source-retry"
-            onClick={runtime.retry}
+            onClick={() => void refetch()}
           >
             Retry
           </Button>
         </div>
       ) : null}
 
-      {runtime.status === "success" && info ? (
+      {status === "success" && info ? (
         <dl className="source-facts">
           <div className="source-fact">
             <dt>Timeout</dt>
@@ -120,18 +125,17 @@ function RuntimeCard({ runtime }: { runtime: ResourceResult<RuntimeInfo> }) {
 }
 
 export function Sidebar({
-  activeTab,
-  onTabChange,
   hasSelection,
   recent,
   onRecentSearch,
   onClearRecent,
-  runtime,
   favorites,
   storeError,
   onSelectFavorite,
   onRemoveFavorite,
 }: SidebarProps) {
+  const { activeTab, setActiveTab } = useInspectorTab();
+
   return (
     <aside className="sidebar">
       <nav className="sidebar-section" aria-label="Inspector sections">
@@ -151,7 +155,7 @@ export function Sidebar({
                     ? `Open ${label} inspector`
                     : "Select a medicine from the results first"
                 }
-                onClick={() => onTabChange(value)}
+                onClick={() => setActiveTab(value)}
               >
                 <Icon className="nav-icon" size={16} aria-hidden="true" />
                 <span className="nav-label">{label}</span>
@@ -193,7 +197,7 @@ export function Sidebar({
                     type="button"
                     className="recent-item"
                     onClick={() => onRecentSearch(item)}
-                    title={`Search for “${item.term}” with ${mode.label}`}
+                    title={`Search for "${item.term}" with ${mode.label}`}
                   >
                     <Clock
                       className="recent-icon"
@@ -221,7 +225,7 @@ export function Sidebar({
       />
 
       <div className="sidebar-spacer" />
-      <RuntimeCard runtime={runtime} />
+      <RuntimeCard />
     </aside>
   );
 }

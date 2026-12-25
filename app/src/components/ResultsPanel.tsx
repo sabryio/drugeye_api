@@ -4,6 +4,8 @@ import {
   ListboxItem,
   ListboxItemIndicator,
 } from "@ui-sdk/react/listbox";
+import { useQuery } from "@tanstack/react-query";
+import { orpc } from "../rpc/orpc";
 import type {
   AppErrorInfo,
   DrugRecord,
@@ -37,7 +39,6 @@ interface ResultsPanelProps {
   isInTray: (record: DrugRecord) => boolean;
   onToggleTray: (record: DrugRecord) => void;
   trayIsFull: boolean;
-  retryBackoffMs?: number;
 }
 
 function ResultsSkeleton() {
@@ -66,28 +67,28 @@ function emptyResultCopy(mode: SearchButton, term: string) {
       return {
         title: "Help has no result table",
         description:
-          "The Help button opens DrugEye’s help page, which does not contain catalog rows. Switch to Search or G to look up medicines.",
+          "The Help button opens DrugEye's help page, which does not contain catalog rows. Switch to Search or G to look up medicines.",
       };
     case "ex":
     case "p":
       return {
         title: "No matches from this button",
-        description: `This undocumented button returned no records for “${term}”. It is often empty in live checks — try Search or G for wider coverage.`,
+        description: `This undocumented button returned no records for "${term}". It is often empty in live checks — try Search or G for wider coverage.`,
       };
     case "ph":
       return {
         title: "No matches from PH",
-        description: `PH returned no matching records for “${term}”. It is undocumented and may return unrelated items — try Search or G instead.`,
+        description: `PH returned no matching records for "${term}". It is undocumented and may return unrelated items — try Search or G instead.`,
       };
     case "g":
       return {
         title: "No generic matches",
-        description: `G found no generic-name records for “${term}”. Check the spelling or try the default Search button.`,
+        description: `G found no generic-name records for "${term}". Check the spelling or try the default Search button.`,
       };
     default:
       return {
         title: "No medicines found",
-        description: `DrugEye returned no records for “${term}” with the Search button. Check the spelling, try a brand name, or switch to G for a generic lookup.`,
+        description: `DrugEye returned no records for "${term}" with the Search button. Check the spelling, try a brand name, or switch to G for a generic lookup.`,
       };
   }
 }
@@ -106,8 +107,10 @@ export function ResultsPanel({
   isInTray,
   onToggleTray,
   trayIsFull,
-  retryBackoffMs,
 }: ResultsPanelProps) {
+  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
+  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
+
   const mode = output
     ? SEARCH_MODE_BY_VALUE[output.button]
     : query
@@ -117,11 +120,11 @@ export function ResultsPanel({
 
   let subtitle = "Search to load catalog records";
   if (phase === "loading" && query) {
-    subtitle = `Searching “${query.term}” with ${SEARCH_MODE_BY_VALUE[query.button].label}…`;
+    subtitle = `Searching "${query.term}" with ${SEARCH_MODE_BY_VALUE[query.button].label}…`;
   } else if (phase === "success" && output) {
-    subtitle = `“${output.term}” · ${mode?.label ?? output.button}`;
+    subtitle = `"${output.term}" · ${mode?.label ?? output.button}`;
   } else if (phase === "error" && query) {
-    subtitle = `“${query.term}” · ${SEARCH_MODE_BY_VALUE[query.button].label}`;
+    subtitle = `"${query.term}" · ${SEARCH_MODE_BY_VALUE[query.button].label}`;
   }
 
   const count = phase === "success" && output ? output.records.length : null;

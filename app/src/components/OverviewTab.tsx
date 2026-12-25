@@ -1,5 +1,7 @@
 import { Info } from "lucide-react";
-import { api, type DrugRecord } from "../lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { orpc } from "../rpc/orpc";
+import { toErrorInfo, type DrugRecord } from "../lib/api";
 import {
   detailsLookupName,
   formatDescription,
@@ -7,8 +9,6 @@ import {
   formatRelativeTime,
   parseDescription,
 } from "../lib/format";
-import { useCachedResource } from "../hooks/useCachedResource";
-import { detailsCache } from "../lib/cache";
 import { DescriptionBody } from "./DescriptionBody";
 import { ErrorNotice } from "./ErrorNotice";
 import { Fact } from "./Fact";
@@ -17,7 +17,6 @@ import { UrlRow } from "./UrlRow";
 interface OverviewTabProps {
   record: DrugRecord;
   active: boolean;
-  retryBackoffMs?: number;
 }
 
 function DetailsSkeleton() {
@@ -37,19 +36,21 @@ function DetailsSkeleton() {
   );
 }
 
-export function OverviewTab({
-  record,
-  active,
-  retryBackoffMs,
-}: OverviewTabProps) {
+export function OverviewTab({ record, active }: OverviewTabProps) {
   const lookupName = detailsLookupName(record);
-  const detailsResource = useCachedResource(
-    lookupName ? `details:${lookupName}` : null,
-    active,
-    () => api.getDetails(lookupName),
-    detailsCache,
-  );
-  const details = detailsResource.data;
+
+  const detailsQuery = useQuery({
+    ...orpc.get_details.queryOptions({
+      input: { input: { name: lookupName } },
+    }),
+    enabled: active,
+  });
+
+  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
+  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
+
+  const details = detailsQuery.data;
+  const isStale = detailsQuery.isStale && detailsQuery.dataUpdatedAt > 0;
 
   const endpoints = [
     { label: "More page", url: record.more_url },
@@ -97,31 +98,30 @@ export function OverviewTab({
             <code className="endpoint-code" title="Details lookup key">
               passed={lookupName}
             </code>
-            {detailsResource.isStale && detailsResource.fetchedAt ? (
+            {isStale ? (
               <span
                 className="stale-badge"
                 title="Showing cached data, re-fetching in background"
               >
-                Stale ·{" "}
-                {formatRelativeTime(detailsResource.fetchedAt.getTime())}
+                Stale · {formatRelativeTime(detailsQuery.dataUpdatedAt)}
               </span>
             ) : null}
           </div>
         </div>
 
-        {detailsResource.status === "loading" ? <DetailsSkeleton /> : null}
+        {detailsQuery.status === "pending" ? <DetailsSkeleton /> : null}
 
-        {detailsResource.status === "error" && detailsResource.error ? (
+        {detailsQuery.status === "error" && detailsQuery.error ? (
           <ErrorNotice
-            error={detailsResource.error}
-            onRetry={detailsResource.retry}
+            error={toErrorInfo(detailsQuery.error)}
+            onRetry={() => void detailsQuery.refetch()}
             retryLabel="Retry details"
             compact
             retryBackoffMs={retryBackoffMs}
           />
         ) : null}
 
-        {detailsResource.status === "success" && details ? (
+        {detailsQuery.status === "success" && details ? (
           details.is_empty ? (
             <div className="inline-notice">
               <Info size={15} aria-hidden="true" />
@@ -130,7 +130,7 @@ export function OverviewTab({
                   DrugEye returned an empty details table
                 </p>
                 <p className="inline-notice-text">
-                  This can happen for records without a populated “More” page.
+                  This can happen for records without a populated "More" page.
                   The lookup still ran against{" "}
                   <span className="inline-code">{details.source_url}</span> (
                   {formatNumber(details.raw_html_length)} characters of HTML).
