@@ -21,9 +21,10 @@
         "center": true,
         "resizable": true,
         "visible": false,
+        "transparent": true,
+        "noRedirectionBitmap": true,
         "decorations": false,
-        "shadow": true,
-        "backgroundColor": "#12141a"
+        "shadow": true
       }
     ],
     "security": {

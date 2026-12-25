@@ -15,7 +15,7 @@
   --font-mono:
     "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
 
-  --bg-base: #eef1f6;
+  --bg-base: rgba(238, 241, 246, 0.72);
   --backdrop-image:
     radial-gradient(
       980px 560px at 8% -12%,
@@ -32,7 +32,12 @@
       rgba(0, 164, 153, 0.12),
       transparent 62%
     ),
-    linear-gradient(160deg, #f7f9fc 0%, #edf0f6 55%, #f2eff8 100%);
+    linear-gradient(
+      160deg,
+      rgba(247, 249, 252, 0.46) 0%,
+      rgba(237, 240, 246, 0.28) 55%,
+      rgba(242, 239, 248, 0.4) 100%
+    );
 
   --sidebar-bg: rgba(246, 248, 251, 0.64);
   --bg-card: rgba(255, 255, 255, 0.74);
@@ -108,7 +113,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-base: #15171c;
+  --bg-base: rgba(21, 23, 28, 0.72);
   --backdrop-image:
     radial-gradient(
       980px 560px at 8% -12%,
@@ -125,7 +130,12 @@
       rgba(0, 180, 165, 0.11),
       transparent 62%
     ),
-    linear-gradient(160deg, #171a20 0%, #12141a 55%, #17141f 100%);
+    linear-gradient(
+      160deg,
+      rgba(23, 26, 32, 0.46) 0%,
+      rgba(18, 20, 26, 0.28) 55%,
+      rgba(23, 20, 31, 0.4) 100%
+    );
 
   --sidebar-bg: rgba(28, 31, 38, 0.62);
   --bg-card: rgba(38, 42, 50, 0.72);
@@ -211,7 +221,7 @@ body,
 body {
   margin: 0;
   overflow: hidden;
-  background: var(--bg-base);
+  background: transparent;
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 14px;

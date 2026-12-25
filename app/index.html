@@ -30,26 +30,37 @@
         let root = document.documentElement;
         root.dataset.theme = resolvedTheme;
         root.style.colorScheme = resolvedTheme;
+
+        const markDomReady = () => {
+          root.dataset.domReady = "true";
+          window.dispatchEvent(new Event("drugeye:dom-ready"));
+        };
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", markDomReady, {
+            once: true,
+          });
+        } else {
+          markDomReady();
+        }
       })();
     </script>
-    <!-- Paint the themed canvas before the bundled stylesheet arrives. -->
+    <!-- Keep the native transparent window clear before the bundle loads. -->
     <style>
       html {
-        background-color: #eef1f6;
+        background-color: transparent;
         color-scheme: light;
       }
       html[data-theme="dark"] {
-        background-color: #12141a;
         color-scheme: dark;
       }
       html,
       body,
       #root {
         min-height: 100%;
+        background-color: transparent;
       }
       body {
         margin: 0;
-        background-color: inherit;
       }
     </style>
   </head>

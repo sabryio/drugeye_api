@@ -11,7 +11,6 @@ import type { ReactNode } from "react";
 import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/orpc";
 import {
-  api,
   toErrorInfo,
   type AppErrorInfo,
   type DrugRecord,
@@ -117,29 +116,35 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       setSelectedRecord(null);
       remember(queryTerm, button);
 
-      api.search(queryTerm, button).then(
-        (output) => {
-          if (requestId !== searchRequestRef.current) return;
-          setSearch({
-            phase: "success",
-            query: { term: output.term, button: output.button },
-            output,
-            error: null,
-          });
-          setSelectedRecord(output.records[0] ?? null);
-        },
-        (error: unknown) => {
-          if (requestId !== searchRequestRef.current) return;
-          setSearch({
-            phase: "error",
-            query: { term: queryTerm, button },
-            output: null,
-            error: toErrorInfo(error),
-          });
-        },
-      );
+      queryClient
+        .query(
+          orpc.search.queryOptions({
+            input: { input: { term: queryTerm, button } },
+          }),
+        )
+        .then(
+          (output) => {
+            if (requestId !== searchRequestRef.current) return;
+            setSearch({
+              phase: "success",
+              query: { term: output.term, button: output.button },
+              output,
+              error: null,
+            });
+            setSelectedRecord(output.records[0] ?? null);
+          },
+          (error: unknown) => {
+            if (requestId !== searchRequestRef.current) return;
+            setSearch({
+              phase: "error",
+              query: { term: queryTerm, button },
+              output: null,
+              error: toErrorInfo(error),
+            });
+          },
+        );
     },
-    [remember],
+    [queryClient, remember],
   );
 
   const resultEntries = useMemo<ResultEntry[]>(() => {
@@ -201,27 +206,33 @@ export function SearchProvider({ children }: { children: ReactNode }) {
         setSelectedRecord(null);
         remember(item.term, item.button);
 
-        api.search(item.term, item.button).then(
-          (output) => {
-            if (requestId !== searchRequestRef.current) return;
-            setSearch({
-              phase: "success",
-              query: { term: output.term, button: output.button },
-              output,
-              error: null,
-            });
-            setSelectedRecord(output.records[0] ?? null);
-          },
-          (error: unknown) => {
-            if (requestId !== searchRequestRef.current) return;
-            setSearch({
-              phase: "error",
-              query: { term: item.term, button: item.button },
-              output: null,
-              error: toErrorInfo(error),
-            });
-          },
-        );
+        queryClient
+          .query(
+            orpc.search.queryOptions({
+              input: { input: { term: item.term, button: item.button } },
+            }),
+          )
+          .then(
+            (output) => {
+              if (requestId !== searchRequestRef.current) return;
+              setSearch({
+                phase: "success",
+                query: { term: output.term, button: output.button },
+                output,
+                error: null,
+              });
+              setSelectedRecord(output.records[0] ?? null);
+            },
+            (error: unknown) => {
+              if (requestId !== searchRequestRef.current) return;
+              setSearch({
+                phase: "error",
+                query: { term: item.term, button: item.button },
+                output: null,
+                error: toErrorInfo(error),
+              });
+            },
+          );
       }
     },
     [queryClient, remember],
