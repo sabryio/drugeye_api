@@ -365,11 +365,13 @@ bun run tauri build
   native-feeling minimize, maximize/restore, and close controls; generated
   platform icons are in `app/src-tauri/icons/` from `app/public/drugeye.svg`.
 - **Theme** - light/dark Fluent tokens persisted in `localStorage`
-  (`drugeye.theme`), with Mica-like backdrop, rounded cards, and Segoe UI
-  Variable typography.
-- **Flash-free startup** - the native window stays hidden until the themed
-  first React frame is ready, with an inline theme-aware canvas paint and a
-  Rust page-load fallback so startup never exposes a white WebView2 canvas.
+  (`drugeye.theme`), with a translucent Mica-backed acrylic-style surface,
+  rounded cards, and Segoe UI Variable typography.
+- **Flash-free translucent startup** - the native window starts hidden,
+  transparent, and `noRedirectionBitmap`-enabled with a Windows 11 Mica
+  backdrop; the themed first React frame is revealed only after
+  `DOMContentLoaded` plus a paint frame, with a Rust page-load fallback, so
+  startup never exposes a white WebView2 canvas.
 
 IPC routes match the Tauri command names (`search`, `get_details`,
 `get_similars`, `get_alternatives`, `get_image_info`, `runtime_info`) with an
@@ -451,13 +453,16 @@ scripts/reverse_engineer_the_20261223_121654/
   physical double-click maximize/restore, physical maximize/restore and
   minimize buttons, close control exiting the process cleanly, Windows 11
   rounded corners/shadow, dark and light title bars, and live status pill
-  updates (`Live · www.drugeye.pharorg.com`). Startup reveal was verified by
-  sampling the screen center every ~5 ms during cold launch in both persisted
-  themes: the window remains hidden until the themed frame is ready and no
-  white (`255,255,255`) frame appears (dark resolves to `#12141a` canvas /
-  `#20242b` content, light to `#eef1f6`/`#fbfbfd`); search still returns 10
-  `paracetamol` results, maximize/restore and the status pill remain functional,
-  and the theme switch updates both `<html data-theme>` and the native theme.
+  updates (`Live · www.drugeye.pharorg.com`). Transparent Mica startup was
+  verified on the rebuilt debug binary: CDP reported `rgba(0, 0, 0, 0)` for
+  `html`/`body`, `rgba(..., 0.72)` for the `.app-frame` surface, and
+  `<html data-dom-ready="true">`; cold-launch center sampling every ~4 ms in
+  both persisted themes showed the hidden window reveal into the Mica-blended
+  UI without any pure white (`255,255,255`) frame (dark settles to dark
+  translucent surfaces, light to `251,251,251` content over a blurred desktop
+  tint), with no white border at the rounded corners; `paracetamol` still
+  returns 10 results and maximize/restore, the theme switch, and the Mica
+  tint change all remain functional.
 
 ## How RAE was set up
 

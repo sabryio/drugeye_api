@@ -29,11 +29,12 @@ the single implementation of the live DrugEye protocol.
   header, centered live-source status, and themed minimize, maximize/restore,
   and close controls. The icon source is `public/drugeye.svg`; regenerate all
   platform assets with `bun run tauri icon public/drugeye.svg`.
-- Flash-free startup: the native window is created hidden and non-white
-  (`backgroundColor: "#12141a"`), `index.html` paints the resolved theme
-  background before the bundled CSS loads, and `useWindowReveal` shows the
-  window after React commits the first themed frame. A Rust page-load fallback
-  reveals the window even if the frontend fails to boot.
+- Flash-free translucent startup: the hidden native window is created
+  transparent with `noRedirectionBitmap` and a Windows 11 Mica backdrop
+  (`windowEffects: ["mica"]`); `index.html` resolves the theme and keeps the
+  native canvas transparent, and `useWindowReveal` shows the window after
+  `DOMContentLoaded`, React's first commit, and a themed paint frame. A Rust
+  page-load fallback reveals the window even if the frontend fails to boot.
 
 ## Commands
 
@@ -91,7 +92,7 @@ app/
       RelatedTab.tsx       shared Similars/Alternatives list
       ImageTab.tsx         existence probe + image preview + URLs
       ...                  Fact, UrlRow, ClipboardButton, EmptyState, ErrorNotice, ImagePreview
-    styles.css        Fluent light/dark tokens, Mica-like backdrop, component styling
+    styles.css        Fluent light/dark tokens, translucent Mica-backed surfaces, component styling
   src-tauri/
     src/lib.rs          Tauri builder, Windows DWM chrome setup, command registration
     src/commands.rs     async commands serialized over Mutex<Option<DrugEyeClient>>
@@ -190,11 +191,18 @@ app into a keyboard-first tool.
   shadow frame from `"shadow": true`. `useTheme` also calls
   `getCurrentWindow().setTheme(theme)` so native menus and frame effects follow
   the in-app theme toggle.
-- Startup uses `"visible": false` in `tauri.conf.json` so WebView2 never shows
-  an unstyled white canvas. The inline script/style in `index.html` resolves
-  the persisted or system theme and paints `#12141a` (dark) or `#eef1f6`
-  (light) before the React bundle mounts. `useWindowReveal.ts` calls
-  `getCurrentWindow().show()` on the first animation frame with a 160 ms timer
-  fallback (hidden webviews can throttle `requestAnimationFrame`), while
-  `lib.rs` schedules a 1.5 s `on_page_load`/`PageLoadEvent::Finished` fallback
-  so a failed renderer cannot leave the window hidden.
+- Startup uses `"visible": false`, `"transparent": true`,
+  `"noRedirectionBitmap": true`, and `"windowEffects": { "effects": ["mica"] }`
+  in `tauri.conf.json` (with no `backgroundColor`), so WebView2 never exposes
+  a white canvas and the window receives a Windows 11 Mica backdrop; on systems
+  without Mica the window still renders as CSS translucency over the desktop.
+  The inline bootstrap in `index.html` resolves the persisted or system theme,
+  keeps `html`, `body`, and `#root` transparent, and on `DOMContentLoaded`
+  marks `<html data-dom-ready="true">` and dispatches `drugeye:dom-ready`.
+  `useWindowReveal.ts` waits for that DOM-ready signal plus React's first
+  commit and a `requestAnimationFrame` paint; 250 ms DOM-ready and 160 ms frame
+  timers cover throttled hidden webviews. The translucent `--bg-base` and
+  `--backdrop-image` layers on `.app-frame` let the Mica backdrop show through
+  in both themes. `lib.rs` schedules a 1.5 s
+  `on_page_load`/`PageLoadEvent::Finished` fallback so a failed renderer cannot
+  leave the window hidden.

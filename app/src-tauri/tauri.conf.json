@@ -23,6 +23,9 @@
         "visible": false,
         "transparent": true,
         "noRedirectionBitmap": true,
+        "windowEffects": {
+          "effects": ["mica"]
+        },
         "decorations": false,
         "shadow": true
       }
