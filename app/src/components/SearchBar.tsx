@@ -1,17 +1,7 @@
 import type { FormEvent } from "react";
-import {
-  ChevronDown,
-  Info,
-  LoaderCircle,
-  Search,
-  X,
-} from "lucide-react";
+import { ChevronDown, Info, LoaderCircle, Search, X } from "lucide-react";
 import { Button } from "@ui-sdk/react/button";
-import {
-  Input,
-  InputClear,
-  InputGroup,
-} from "@ui-sdk/react/input";
+import { Input, InputClear, InputGroup } from "@ui-sdk/react/input";
 import {
   Select,
   SelectContent,
@@ -64,7 +54,7 @@ export function SearchBar({
   };
 
   return (
-    <section className="search-card" aria-label="Search DrugEye">
+    <section className="search-card" aria-label="Search SuperDrugEye">
       <form className="search-form" onSubmit={handleSubmit} role="search">
         <InputGroup className="search-input-group">
           <Search className="search-input-icon" size={16} aria-hidden="true" />
@@ -75,7 +65,7 @@ export function SearchBar({
             value={term}
             onValueChange={(value) => onTermChange(value)}
             placeholder="Search medicines, generics, or a gname code…"
-            aria-label="Search DrugEye"
+            aria-label="Search SuperDrugEye"
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -130,15 +120,11 @@ export function SearchBar({
           type="submit"
           className="primary-button search-submit"
           disabled={!canSubmit}
-          pendingAnnouncement="Searching DrugEye"
+          pendingAnnouncement="Searching SuperDrugEye"
           aria-busy={pending}
         >
           {pending ? (
-            <LoaderCircle
-              className="spin"
-              size={16}
-              aria-hidden="true"
-            />
+            <LoaderCircle className="spin" size={16} aria-hidden="true" />
           ) : (
             <Search size={16} aria-hidden="true" />
           )}
@@ -149,7 +135,9 @@ export function SearchBar({
       <div className="search-helper">
         <div className="mode-description">
           <Info size={13} aria-hidden="true" />
-          <span className="mode-description-text">{activeMode.description}</span>
+          <span className="mode-description-text">
+            {activeMode.description}
+          </span>
           <code className="post-field">{activeMode.postedField}</code>
         </div>
         <div className="examples" aria-label="Example searches">

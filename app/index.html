@@ -6,14 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="DrugEye desktop explorer for medicine search results, details, generic alternatives, and product images."
+      content="SuperDrugEye desktop explorer for medicine search results, details, generic alternatives, and product images."
     />
-    <title>DrugEye — Medicine Catalog Explorer</title>
+    <title>SuperDrugEye — Medicine Catalog Explorer</title>
     <script>
       (function () {
         let resolvedTheme = "light";
         try {
-          const storedTheme = localStorage.getItem("drugeye.theme");
+          const storedTheme = localStorage.getItem("superdrugeye.theme");
           resolvedTheme =
             storedTheme === "light" || storedTheme === "dark"
               ? storedTheme
@@ -33,7 +33,7 @@
 
         const markDomReady = () => {
           root.dataset.domReady = "true";
-          window.dispatchEvent(new Event("drugeye:dom-ready"));
+          window.dispatchEvent(new Event("superdrugeye:dom-ready"));
         };
         if (document.readyState === "loading") {
           document.addEventListener("DOMContentLoaded", markDomReady, {

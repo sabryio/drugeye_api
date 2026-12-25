@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export type Theme = "light" | "dark";
 
-const STORAGE_KEY = "drugeye.theme";
+const STORAGE_KEY = "superdrugeye.theme";
 
 function initialTheme(): Theme {
   try {

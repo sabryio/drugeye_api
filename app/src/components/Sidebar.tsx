@@ -49,10 +49,10 @@ function RuntimeCard() {
     refetch,
   } = useQuery(orpc.runtime_info.queryOptions());
 
-  const host = info ? hostOf(info.base_url) : "drugeye.pharorg.com";
+  const host = info ? hostOf(info.base_url) : "superdrugeye.pharorg.com";
 
   return (
-    <section className="source-card" aria-label="DrugEye source">
+    <section className="source-card" aria-label="SuperDrugEye source">
       <div className="source-card-head">
         <span className="source-card-icon" aria-hidden="true">
           <Database size={15} />
@@ -67,7 +67,7 @@ function RuntimeCard() {
           className={`status-pill status-pill-${status}`}
           title={
             status === "success"
-              ? "Connected to the DrugEye site configuration"
+              ? "Connected to the SuperDrugEye site configuration"
               : status === "error"
                 ? "The source configuration could not be loaded"
                 : "Reading source configuration"

@@ -67,7 +67,7 @@ function emptyResultCopy(mode: SearchButton, term: string) {
       return {
         title: "Help has no result table",
         description:
-          "The Help button opens DrugEye's help page, which does not contain catalog rows. Switch to Search or G to look up medicines.",
+          "The Help button opens SuperDrugEye's help page, which does not contain catalog rows. Switch to Search or G to look up medicines.",
       };
     case "ex":
     case "p":
@@ -88,7 +88,7 @@ function emptyResultCopy(mode: SearchButton, term: string) {
     default:
       return {
         title: "No medicines found",
-        description: `DrugEye returned no records for "${term}" with the Search button. Check the spelling, try a brand name, or switch to G for a generic lookup.`,
+        description: `SuperDrugEye returned no records for "${term}" with the Search button. Check the spelling, try a brand name, or switch to G for a generic lookup.`,
       };
   }
 }

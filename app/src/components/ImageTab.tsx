@@ -67,7 +67,7 @@ export function ImageTab({ record, active }: ImageTabProps) {
               Check file exists
             </FieldLabel>
             <FieldDescription className="switch-field-description">
-              Ask DrugEye to probe whether the image file is present on the
+              Ask SuperDrugEye to probe whether the image file is present on the
               server. This can add a round trip.
             </FieldDescription>
           </div>

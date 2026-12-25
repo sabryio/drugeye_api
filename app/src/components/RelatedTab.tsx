@@ -28,11 +28,11 @@ const KIND_COPY: Record<
   similars: {
     icon: Layers,
     description:
-      "Other medicines in the same generic group. DrugEye serves these from a fresh session each attempt.",
+      "Other medicines in the same generic group. SuperDrugEye serves these from a fresh session each attempt.",
     endpointSuffix: "geno",
     emptyTitle: "No similar medicines",
     emptyDescription:
-      "DrugEye returned no similar records for this generic code. Some groups simply have no linked products.",
+      "SuperDrugEye returned no similar records for this generic code. Some groups simply have no linked products.",
     errorRetry: "Retry similars",
   },
   alternatives: {
@@ -42,7 +42,7 @@ const KIND_COPY: Record<
     endpointSuffix: "alto",
     emptyTitle: "No alternatives",
     emptyDescription:
-      "DrugEye returned no alternative records for this generic code.",
+      "SuperDrugEye returned no alternative records for this generic code.",
     errorRetry: "Retry alternatives",
   },
 };
@@ -127,7 +127,7 @@ export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
         <EmptyState
           icon={Tag}
           title="No generic code on this record"
-          description="This search result has no gname code, so DrugEye cannot look up similar medicines or alternatives for it."
+          description="This search result has no gname code, so SuperDrugEye cannot look up similar medicines or alternatives for it."
           compact
         />
       </div>

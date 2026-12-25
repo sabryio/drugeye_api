@@ -45,7 +45,7 @@ export function formatRelativeTime(timestamp: number): string {
 }
 
 /**
- * Split a DrugEye description string into clean paragraphs.
+ * Split a SuperDrugEye description string into clean paragraphs.
  *
  * The live site encodes section breaks as "$" within a single text blob and
  * uses "^" as a sub-delimiter for numbered list items (e.g. "1^To relieve…").
@@ -72,7 +72,7 @@ export interface DescriptionSection {
 }
 
 /**
- * Parse a DrugEye description string into structured sections.
+ * Parse a SuperDrugEye description string into structured sections.
  *
  * Detects section headings (short lines without trailing punctuation that are
  * not numbered list items), numbered list items (lines starting with a digit

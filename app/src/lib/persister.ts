@@ -1,8 +1,8 @@
 import { load as loadStore } from "@tauri-apps/plugin-store";
 import type { AsyncStorage } from "@tanstack/query-persist-client-core";
 
-const STORE_FILE = "drugeye-cache-query.json";
-const STORE_KEY = "drugeye.query.cache";
+const STORE_FILE = "superdrugeye-cache-query.json";
+const STORE_KEY = "superdrugeye.query.cache";
 
 export const pluginStoreStorage: AsyncStorage<string> = {
   async getItem(_key: string): Promise<string | null> {

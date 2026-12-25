@@ -40,7 +40,7 @@ export function ImagePreview({ info, alt }: ImagePreviewProps) {
         <span className="image-frame-empty-text">
           {failed
             ? "The image host did not return a preview. Copy an image URL below to inspect it directly."
-            : "DrugEye did not include a rendered image source or direct image URL."}
+            : "SuperDrugEye did not include a rendered image source or direct image URL."}
         </span>
       </div>
     );
@@ -53,10 +53,7 @@ export function ImagePreview({ info, alt }: ImagePreviewProps) {
           key={src}
           className="image-preview-img"
           src={src}
-          alt={
-            alt ??
-            `Product image for ${info.image_name || "this medicine"}`
-          }
+          alt={alt ?? `Product image for ${info.image_name || "this medicine"}`}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"

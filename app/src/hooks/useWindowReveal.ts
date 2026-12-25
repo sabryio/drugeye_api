@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-const DOM_READY_EVENT = "drugeye:dom-ready";
+const DOM_READY_EVENT = "superdrugeye:dom-ready";
 const DOM_READY_FALLBACK_MS = 250;
 const FRAME_FALLBACK_MS = 160;
 

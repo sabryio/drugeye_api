@@ -79,7 +79,7 @@ export const EXAMPLE_TERMS = [
   "vitamin c",
 ] as const;
 
-export const FAVORITES_STORE_KEY = "drugeye.favorites";
+export const FAVORITES_STORE_KEY = "superdrugeye.favorites";
 
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const CACHE_MAX_SEARCH = 50;

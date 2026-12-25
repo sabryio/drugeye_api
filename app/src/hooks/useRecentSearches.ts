@@ -7,7 +7,7 @@ export interface RecentSearch {
   timestamp: number;
 }
 
-const STORAGE_KEY = "drugeye.recentSearches";
+const STORAGE_KEY = "superdrugeye.recentSearches";
 const MAX_RECENT = 6;
 
 function loadRecent(): RecentSearch[] {

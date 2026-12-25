@@ -127,7 +127,7 @@ export function OverviewTab({ record, active }: OverviewTabProps) {
               <Info size={15} aria-hidden="true" />
               <div>
                 <p className="inline-notice-title">
-                  DrugEye returned an empty details table
+                  SuperDrugEye returned an empty details table
                 </p>
                 <p className="inline-notice-text">
                   This can happen for records without a populated "More" page.

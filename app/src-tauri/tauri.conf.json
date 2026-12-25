@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DrugEye",
+  "productName": "SuperDrugEye",
   "version": "0.1.0",
-  "identifier": "com.drugeye.desktop",
+  "identifier": "com.superdrugeye.desktop",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "DrugEye — Medicine Catalog Explorer",
+        "title": "SuperDrugEye — Medicine Catalog Explorer",
         "width": 1380,
         "height": 880,
         "minWidth": 1024,
@@ -37,8 +37,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "shortDescription": "Explore the DrugEye medicine catalog",
-    "longDescription": "A Windows-native desktop explorer for DrugEye search results, details, similar drugs, alternatives, and product images.",
+    "shortDescription": "Explore the SuperDrugEye medicine catalog",
+    "longDescription": "A Windows-native desktop explorer for SuperDrugEye search results, details, similar drugs, alternatives, and product images.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

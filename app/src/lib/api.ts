@@ -30,8 +30,8 @@ export interface AppErrorInfo {
 const ERROR_TITLES: Record<string, string> = {
   INVALID_INPUT: "Check the input",
   INVALID_URL: "The site address could not be built",
-  MISSING_VIEWSTATE: "Unexpected page from DrugEye",
-  UPSTREAM: "DrugEye did not respond",
+  MISSING_VIEWSTATE: "Unexpected page from SuperDrugEye",
+  UPSTREAM: "SuperDrugEye did not respond",
   TIMEOUT: "The request timed out",
   INTERNAL_SERVER_ERROR: "Something went wrong",
   CLIENT_CLOSED_REQUEST: "The request was cancelled",

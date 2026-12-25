@@ -2,7 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 /**
- * Shared oRPC contract for the DrugEye Tauri commands.
+ * Shared oRPC contract for the SuperDrugEye Tauri commands.
  *
  * Route keys are the exact snake_case Rust command names registered in
  * `src-tauri/src/lib.rs`. Each procedure takes the standard `{ input }`

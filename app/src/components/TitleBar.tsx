@@ -51,14 +51,14 @@ export function TitleBar() {
   const runtimeHost = runtimeInfo ? hostOf(runtimeInfo.base_url) : null;
   const liveLabel =
     status === "success"
-      ? `Live · ${runtimeHost ?? "DrugEye"}`
+      ? `Live · ${runtimeHost ?? "SuperDrugEye"}`
       : status === "error"
         ? "Source offline"
         : "Connecting…";
   const liveTitle =
     status === "error"
       ? "The source configuration could not be loaded"
-      : (runtimeInfo?.base_url ?? "Reading DrugEye source configuration");
+      : (runtimeInfo?.base_url ?? "Reading SuperDrugEye source configuration");
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -130,7 +130,7 @@ export function TitleBar() {
           height={24}
           draggable={false}
         />
-        <span className="titlebar-name">DrugEye</span>
+        <span className="titlebar-name">SuperDrugEye</span>
         <span className="titlebar-divider" aria-hidden="true" />
         <span className="titlebar-subtitle">Medicine Catalog Explorer</span>
       </div>

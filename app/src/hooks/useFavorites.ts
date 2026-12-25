@@ -30,7 +30,7 @@ export function useFavorites() {
     let cancelled = false;
     async function init() {
       try {
-        const store = await loadStore("drugeye-favorites.json");
+        const store = await loadStore("superdrugeye-favorites.json");
         if (cancelled) return;
         storeRef.current = store;
         const raw = await store.get<unknown[]>(FAVORITES_STORE_KEY);
@@ -54,10 +54,13 @@ export function useFavorites() {
   useEffect(() => {
     const store = storeRef.current;
     if (!store) return;
-    store.set(FAVORITES_STORE_KEY, favorites).then(() => store.save()).catch((err) => {
-      console.error("[useFavorites] save failed", err);
-      setStoreError("save_failed");
-    });
+    store
+      .set(FAVORITES_STORE_KEY, favorites)
+      .then(() => store.save())
+      .catch((err) => {
+        console.error("[useFavorites] save failed", err);
+        setStoreError("save_failed");
+      });
   }, [favorites]);
 
   const add = useCallback((record: DrugRecord) => {
@@ -70,7 +73,9 @@ export function useFavorites() {
 
   const remove = useCallback((record: DrugRecord) => {
     const key = recordKey(record);
-    setFavorites((current) => current.filter((f) => recordKey(f.record) !== key));
+    setFavorites((current) =>
+      current.filter((f) => recordKey(f.record) !== key),
+    );
   }, []);
 
   const isFavorite = useCallback(

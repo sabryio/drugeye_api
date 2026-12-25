@@ -30,7 +30,7 @@ import { useWindowReveal } from "./hooks/useWindowReveal";
 import { detailsLookupName, recordMatches } from "./lib/format";
 import type { DrugRecord } from "./lib/api";
 
-const SEARCH_INPUT_ID = "drugeye-search";
+const SEARCH_INPUT_ID = "superdrugeye-search";
 const WIDE_LAYOUT_MIN_WIDTH = 1280;
 
 function AppShell() {
@@ -176,7 +176,7 @@ function AppShell() {
             <div className="topbar-title">
               <h1>Explorer</h1>
               <span className="topbar-sub">
-                Search DrugEye and inspect medicines side by side
+                Search SuperDrugEye and inspect medicines side by side
               </span>
             </div>
             <div className="topbar-actions">
@@ -226,7 +226,7 @@ function AppShell() {
             <Resizable
               className="workbench resizable-workbench"
               orientation="horizontal"
-              autoSaveId="drugeye.workbenchLayout"
+              autoSaveId="superdrugeye.workbenchLayout"
             >
               <ResizablePanel
                 id="workbench-results"
