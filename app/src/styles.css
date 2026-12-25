@@ -1516,6 +1516,10 @@ button:disabled {
   padding: 4px;
 }
 
+.results-retry-banner {
+  padding: 0 4px 8px;
+}
+
 /* ui-sdk Listbox */
 .results-listbox {
   display: flex;
@@ -2967,12 +2971,6 @@ button:disabled {
 .comparison-available {
   color: var(--success);
   font-weight: 600;
-}
-
-.drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.32);
 }
 
 .comparison-drawer-content {

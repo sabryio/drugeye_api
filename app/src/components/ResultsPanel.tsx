@@ -4,8 +4,7 @@ import {
   ListboxItem,
   ListboxItemIndicator,
 } from "@ui-sdk/react/listbox";
-import { useQuery } from "@tanstack/react-query";
-import { orpc } from "../rpc/orpc";
+import { useUpstreamRetry } from "../hooks/useUpstreamRetry";
 import type {
   AppErrorInfo,
   DrugRecord,
@@ -13,10 +12,10 @@ import type {
   SearchOutput,
 } from "../lib/api";
 import { SEARCH_MODE_BY_VALUE } from "../lib/constants";
-import { formatNumber } from "../lib/format";
+import { formatNumber, formatRelativeTime } from "../lib/format";
 import type { SearchPhase } from "../lib/types";
 import { EmptyState } from "./EmptyState";
-import { ErrorNotice } from "./ErrorNotice";
+import { ErrorNotice, RetryNotice } from "./ErrorNotice";
 import { StarButton } from "./FavoritesSection";
 import { TrayButton } from "./ComparisonTray";
 
@@ -30,6 +29,9 @@ interface ResultsPanelProps {
   output: SearchOutput | null;
   query: { term: string; button: SearchButton } | null;
   error: AppErrorInfo | null;
+  isStale: boolean;
+  dataUpdatedAt: number;
+  isFetching: boolean;
   entries: ResultEntry[];
   selectedValue: string | null;
   onSelect: (value: string | null) => void;
@@ -98,6 +100,9 @@ export function ResultsPanel({
   output,
   query,
   error,
+  isStale,
+  dataUpdatedAt,
+  isFetching,
   entries,
   selectedValue,
   onSelect,
@@ -108,8 +113,7 @@ export function ResultsPanel({
   onToggleTray,
   trayIsFull,
 }: ResultsPanelProps) {
-  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
-  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
+  const retryProgress = useUpstreamRetry("search", isFetching);
 
   const mode = output
     ? SEARCH_MODE_BY_VALUE[output.button]
@@ -143,6 +147,14 @@ export function ResultsPanel({
               />
             ) : null}
           </div>
+          {phase === "success" && isStale && dataUpdatedAt > 0 ? (
+            <span
+              className="stale-badge"
+              title="Showing cached results, re-fetching in background"
+            >
+              Stale · {formatRelativeTime(dataUpdatedAt)}
+            </span>
+          ) : null}
           {count !== null ? (
             <span className="count-badge" aria-label={`${count} records`}>
               {formatNumber(count)} {count === 1 ? "record" : "records"}
@@ -163,7 +175,19 @@ export function ResultsPanel({
           />
         ) : null}
 
-        {phase === "loading" ? <ResultsSkeleton /> : null}
+        {phase === "loading" && retryProgress ? (
+          <div className="results-state-pad">
+            <RetryNotice progress={retryProgress} />
+          </div>
+        ) : null}
+
+        {phase === "loading" && !retryProgress ? <ResultsSkeleton /> : null}
+
+        {phase === "success" && retryProgress ? (
+          <div className="results-retry-banner">
+            <RetryNotice progress={retryProgress} compact />
+          </div>
+        ) : null}
 
         {phase === "error" && error ? (
           <div className="results-state-pad">
@@ -171,7 +195,6 @@ export function ResultsPanel({
               error={error}
               onRetry={onRetry}
               retryLabel="Retry search"
-              retryBackoffMs={retryBackoffMs}
             />
           </div>
         ) : null}

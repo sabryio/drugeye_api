@@ -1,6 +1,5 @@
 import {
   Drawer,
-  DrawerBackdrop,
   DrawerClose,
   DrawerContent,
   DrawerHandle,
@@ -43,9 +42,10 @@ export function ComparisonDrawer({
       controller={controller}
       side="bottom"
       open={open}
+      modal={false}
+      closeOnOutsidePress={false}
       onOpenChange={(next) => onOpenChange(next)}
     >
-      <DrawerBackdrop className="drawer-backdrop" />
       <DrawerContent
         className="comparison-drawer-content"
         aria-label="Medicine comparison"

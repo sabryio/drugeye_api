@@ -9,7 +9,11 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { produce } from "immer";
-import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsRestoring,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { orpc } from "../rpc/orpc";
 import {
   toErrorInfo,
@@ -30,44 +34,38 @@ export interface ResultEntry {
   record: DrugRecord;
 }
 
-interface SearchState {
+export interface SearchState {
   phase: SearchPhase;
   query: { term: string; button: SearchButton } | null;
   output: SearchOutput | null;
   error: AppErrorInfo | null;
+  isStale: boolean;
+  dataUpdatedAt: number;
+  isFetching: boolean;
 }
 
 interface State {
   term: string;
   mode: SearchButton;
-  search: SearchState;
+  activeQuery: { term: string; button: SearchButton } | null;
   selectedRecord: DrugRecord | null;
+  autoSelectFirst: boolean;
 }
 
 type Action =
   | { type: "input/term"; term: string }
   | { type: "input/mode"; mode: SearchButton }
   | { type: "search/start"; term: string; button: SearchButton }
-  | { type: "search/success"; output: SearchOutput }
-  | {
-      type: "search/error";
-      term: string;
-      button: SearchButton;
-      error: AppErrorInfo;
-    }
+  | { type: "restore"; term: string; button: SearchButton; record: DrugRecord | null; autoSelectFirst: boolean }
   | { type: "select"; record: DrugRecord | null }
-  | {
-      type: "restore";
-      output: SearchOutput;
-      term: string;
-      button: SearchButton;
-    };
+  | { type: "select/first"; record: DrugRecord | null };
 
 const INITIAL: State = {
   term: "",
   mode: "search",
-  search: { phase: "idle", query: null, output: null, error: null },
+  activeQuery: null,
   selectedRecord: null,
+  autoSelectFirst: false,
 };
 
 const reducer = produce((draft: State, action: Action) => {
@@ -81,44 +79,26 @@ const reducer = produce((draft: State, action: Action) => {
     case "search/start":
       draft.term = action.term;
       draft.mode = action.button;
-      draft.search = {
-        phase: "loading",
-        query: { term: action.term, button: action.button },
-        output: null,
-        error: null,
-      };
+      draft.activeQuery = { term: action.term, button: action.button };
       draft.selectedRecord = null;
-      break;
-    case "search/success":
-      draft.search = {
-        phase: "success",
-        query: { term: action.output.term, button: action.output.button },
-        output: action.output,
-        error: null,
-      };
-      draft.selectedRecord = action.output.records[0] ?? null;
-      break;
-    case "search/error":
-      draft.search = {
-        phase: "error",
-        query: { term: action.term, button: action.button },
-        output: null,
-        error: action.error,
-      };
-      break;
-    case "select":
-      draft.selectedRecord = action.record;
+      draft.autoSelectFirst = true;
       break;
     case "restore":
       draft.term = action.term;
       draft.mode = action.button;
-      draft.search = {
-        phase: "success",
-        query: { term: action.output.term, button: action.output.button },
-        output: action.output,
-        error: null,
-      };
-      draft.selectedRecord = action.output.records[0] ?? null;
+      draft.activeQuery = { term: action.term, button: action.button };
+      draft.selectedRecord = action.record;
+      draft.autoSelectFirst = action.autoSelectFirst;
+      break;
+    case "select":
+      draft.selectedRecord = action.record;
+      draft.autoSelectFirst = false;
+      break;
+    case "select/first":
+      if (draft.autoSelectFirst) {
+        draft.selectedRecord = action.record;
+        draft.autoSelectFirst = false;
+      }
       break;
   }
 });
@@ -136,6 +116,7 @@ interface SearchContextValue {
   recent: RecentSearch[];
   performSearch: (rawTerm: string, button: SearchButton) => void;
   handleSelect: (value: string | null) => void;
+  selectRecord: (record: DrugRecord | null) => void;
   handleRecent: (item: RecentSearch) => void;
   handleExample: (example: string) => void;
   handleRetrySearch: () => void;
@@ -147,73 +128,124 @@ const SearchContext = createContext<SearchContextValue | null>(null);
 export function SearchProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(reducer, INITIAL);
-  const searchRequestRef = useRef(0);
   const isRestoring = useIsRestoring();
+  const didRestoreRef = useRef(false);
 
   const { recent, remember, clear } = useRecentSearches();
 
+  const activeTerm = state.activeQuery?.term ?? "";
+  const activeButton = state.activeQuery?.button ?? "search";
+  const activeQueryEnabled = state.activeQuery !== null;
+
+  const searchQuery = useQuery({
+    ...orpc.search.queryOptions({
+      input: { input: { term: activeTerm, button: activeButton } },
+    }),
+    enabled: activeQueryEnabled,
+  });
+
   // Seed UI state from the persisted cache once PersistQueryClientProvider
   // has finished hydrating (isRestoring flips from true → false on first open).
+  // Pick the most recent recent-search entry that actually has cached output.
   useEffect(() => {
-    if (isRestoring) return;
-    const last = recent[0];
-    if (!last) return;
+    if (isRestoring || didRestoreRef.current) return;
+    didRestoreRef.current = true;
 
-    const queryKey = orpc.search.queryKey({
-      input: { input: { term: last.term, button: last.button } },
-    });
-    const cached = queryClient.getQueryData<SearchOutput>(queryKey);
-    if (!cached) return;
+    for (const item of recent) {
+      const queryKey = orpc.search.queryKey({
+        input: { input: { term: item.term, button: item.button } },
+      });
+      const cached = queryClient.getQueryData<SearchOutput>(queryKey);
+      if (!cached) continue;
 
-    dispatch({
-      type: "restore",
-      output: cached,
-      term: last.term,
-      button: last.button,
-    });
+      dispatch({
+        type: "restore",
+        term: item.term,
+        button: item.button,
+        record: cached.records[0] ?? null,
+        autoSelectFirst: false,
+      });
+      // Mark the hydrated query stale so the observer keeps showing the cached
+      // results with a stale badge while revalidating in the background.
+      void queryClient.invalidateQueries({ queryKey });
+      break;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRestoring]);
+
+  const searchOutput = activeQueryEnabled ? searchQuery.data : undefined;
+  const queryError =
+    activeQueryEnabled && searchOutput === undefined && searchQuery.error
+      ? toErrorInfo(searchQuery.error)
+      : null;
+
+  const phase: SearchPhase = !activeQueryEnabled
+    ? "idle"
+    : searchOutput !== undefined
+      ? "success"
+      : searchQuery.isFetching || !queryError
+        ? "loading"
+        : "error";
+  const searchError = phase === "error" ? queryError : null;
+
+  const searchIsStale =
+    phase === "success" &&
+    searchQuery.dataUpdatedAt > 0 &&
+    (searchQuery.isStale || searchQuery.isRefetchError);
+
+  const search = useMemo<SearchState>(
+    () => ({
+      phase,
+      query: state.activeQuery,
+      output: searchOutput ?? null,
+      error: searchError,
+      isStale: searchIsStale,
+      dataUpdatedAt: searchQuery.dataUpdatedAt,
+      isFetching: searchQuery.isFetching,
+    }),
+    [
+      phase,
+      state.activeQuery,
+      searchOutput,
+      searchError,
+      searchIsStale,
+      searchQuery.dataUpdatedAt,
+      searchQuery.isFetching,
+    ],
+  );
+
+  useEffect(() => {
+    if (!state.autoSelectFirst) return;
+    if (!searchOutput) return;
+    dispatch({
+      type: "select/first",
+      record: searchOutput.records[0] ?? null,
+    });
+  }, [state.autoSelectFirst, searchOutput]);
 
   const performSearch = useCallback(
     (rawTerm: string, button: SearchButton) => {
       const term = rawTerm.trim();
       if (!term) return;
 
-      const requestId = ++searchRequestRef.current;
+      const queryKey = orpc.search.queryKey({
+        input: { input: { term, button } },
+      });
       dispatch({ type: "search/start", term, button });
       remember(term, button);
-
-      queryClient
-        .query(orpc.search.queryOptions({ input: { input: { term, button } } }))
-        .then(
-          (output) => {
-            if (requestId !== searchRequestRef.current) return;
-            dispatch({ type: "search/success", output });
-          },
-          (error: unknown) => {
-            if (requestId !== searchRequestRef.current) return;
-            dispatch({
-              type: "search/error",
-              term,
-              button,
-              error: toErrorInfo(error),
-            });
-          },
-        );
+      void queryClient.invalidateQueries({ queryKey });
     },
     [queryClient, remember],
   );
 
   const resultEntries = useMemo<ResultEntry[]>(() => {
     const records =
-      state.search.phase === "success" && state.search.output
-        ? state.search.output.records
-        : [];
+      phase === "success" && searchOutput ? searchOutput.records : [];
     return records.map((record, index) => ({
       id: `${recordKey(record)}::${index}`,
       record,
     }));
-  }, [state.search.phase, state.search.output]);
+  }, [phase, searchOutput]);
 
   const selectedValue = useMemo(() => {
     if (!state.selectedRecord) return null;
@@ -223,6 +255,10 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       )?.id ?? null
     );
   }, [resultEntries, state.selectedRecord]);
+
+  const selectRecord = useCallback((record: DrugRecord | null) => {
+    dispatch({ type: "select", record });
+  }, []);
 
   const handleSelect = useCallback(
     (value: string | null) => {
@@ -238,50 +274,20 @@ export function SearchProvider({ children }: { children: ReactNode }) {
 
   const handleRecent = useCallback(
     (item: RecentSearch) => {
-      const requestId = ++searchRequestRef.current;
       const queryKey = orpc.search.queryKey({
         input: { input: { term: item.term, button: item.button } },
       });
       const cached = queryClient.getQueryData<SearchOutput>(queryKey);
 
-      if (cached) {
-        dispatch({
-          type: "restore",
-          output: cached,
-          term: item.term,
-          button: item.button,
-        });
-        void queryClient.refetchQueries({ queryKey });
-      } else {
-        dispatch({
-          type: "search/start",
-          term: item.term,
-          button: item.button,
-        });
-        remember(item.term, item.button);
-
-        queryClient
-          .query(
-            orpc.search.queryOptions({
-              input: { input: { term: item.term, button: item.button } },
-            }),
-          )
-          .then(
-            (output) => {
-              if (requestId !== searchRequestRef.current) return;
-              dispatch({ type: "search/success", output });
-            },
-            (error: unknown) => {
-              if (requestId !== searchRequestRef.current) return;
-              dispatch({
-                type: "search/error",
-                term: item.term,
-                button: item.button,
-                error: toErrorInfo(error),
-              });
-            },
-          );
-      }
+      dispatch({
+        type: "restore",
+        term: item.term,
+        button: item.button,
+        record: cached?.records[0] ?? null,
+        autoSelectFirst: !cached,
+      });
+      if (!cached) remember(item.term, item.button);
+      void queryClient.invalidateQueries({ queryKey });
     },
     [queryClient, remember],
   );
@@ -294,23 +300,24 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   );
 
   const handleRetrySearch = useCallback(() => {
-    if (!state.search.query) return;
-    performSearch(state.search.query.term, state.search.query.button);
-  }, [state.search.query, performSearch]);
+    if (!state.activeQuery) return;
+    performSearch(state.activeQuery.term, state.activeQuery.button);
+  }, [state.activeQuery, performSearch]);
 
   const value: SearchContextValue = {
     term: state.term,
     setTerm: (term) => dispatch({ type: "input/term", term }),
     mode: state.mode,
     setMode: (mode) => dispatch({ type: "input/mode", mode }),
-    search: state.search,
+    search,
     selectedRecord: state.selectedRecord,
     resultEntries,
     selectedValue,
-    pending: state.search.phase === "loading",
+    pending: phase === "loading",
     recent,
     performSearch,
     handleSelect,
+    selectRecord,
     handleRecent,
     handleExample,
     handleRetrySearch,

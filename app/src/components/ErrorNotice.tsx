@@ -1,39 +1,63 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw, TriangleAlert } from "lucide-react";
 import { Button } from "@ui-sdk/react/button";
 import type { AppErrorInfo } from "../lib/api";
+import type { RetryProgress } from "../hooks/useUpstreamRetry";
 
 interface ErrorNoticeProps {
   error: AppErrorInfo;
   onRetry?: () => void;
   retryLabel?: string;
   compact?: boolean;
-  retryBackoffMs?: number;
+  retryProgress?: RetryProgress | null;
 }
 
-function RetryCountdown({ retryBackoffMs }: { retryBackoffMs: number }) {
-  const initialSeconds = Math.round(retryBackoffMs / 1000);
-  const [seconds, setSeconds] = useState(initialSeconds);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+function RetryCountdown({ retryProgress }: { retryProgress: RetryProgress }) {
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    setSeconds(Math.round(retryBackoffMs / 1000));
-  }, [retryBackoffMs]);
+    setNow(Date.now());
+    const interval = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(interval);
+  }, [retryProgress.receivedAt, retryProgress.delayMs]);
 
-  useEffect(() => {
-    if (seconds <= 0) return;
-    intervalRef.current = setInterval(() => {
-      setSeconds((s) => s - 1);
-    }, 1000);
-    return () => {
-      if (intervalRef.current !== null) clearInterval(intervalRef.current);
-    };
-  }, [seconds]);
+  const effectiveNow = Math.max(now, retryProgress.receivedAt);
+  const remainingMs = Math.max(
+    0,
+    retryProgress.receivedAt + retryProgress.delayMs - effectiveNow,
+  );
+  const seconds = Math.ceil(remainingMs / 1000);
 
   if (seconds <= 0) {
     return <span className="retry-countdown">Retrying…</span>;
   }
   return <span className="retry-countdown">Retrying in {seconds} s…</span>;
+}
+
+export function retryErrorInfo(progress: RetryProgress): AppErrorInfo {
+  return {
+    code: "UPSTREAM",
+    title: "SuperDrugEye did not respond",
+    message: progress.message || "The upstream request failed.",
+    detail: `Attempt ${progress.attempt} of ${progress.maxAttempts} failed · Retrying`,
+  };
+}
+
+/** Notice shown while the Rust transport is retrying an upstream request. */
+export function RetryNotice({
+  progress,
+  compact,
+}: {
+  progress: RetryProgress;
+  compact?: boolean;
+}) {
+  return (
+    <ErrorNotice
+      error={retryErrorInfo(progress)}
+      compact={compact}
+      retryProgress={progress}
+    />
+  );
 }
 
 /** Inline Fluent InfoBar-style error with an optional retry action. */
@@ -42,13 +66,8 @@ export function ErrorNotice({
   onRetry,
   retryLabel = "Try again",
   compact,
-  retryBackoffMs,
+  retryProgress,
 }: ErrorNoticeProps) {
-  const showCountdown =
-    error.code === "UPSTREAM" &&
-    retryBackoffMs !== undefined &&
-    retryBackoffMs > 0;
-
   return (
     <div
       className={`error-notice${compact ? " error-notice-compact" : ""}`}
@@ -65,8 +84,8 @@ export function ErrorNotice({
         {error.detail ? (
           <p className="error-notice-detail">{error.detail}</p>
         ) : null}
-        {showCountdown ? (
-          <RetryCountdown retryBackoffMs={retryBackoffMs} />
+        {retryProgress ? (
+          <RetryCountdown retryProgress={retryProgress} />
         ) : null}
         {onRetry ? (
           <div className="error-notice-actions">

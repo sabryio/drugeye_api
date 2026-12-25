@@ -39,5 +39,5 @@ pub use factory::{create_catalog, create_catalog_from_env, create_client, create
 pub use infrastructure::{
     extract_hidden_fields, parse_details, parse_search_results, DrugEyeConfig, DrugEyeHtmlParser,
     HttpMethod, HttpRequest, HttpResponse, HttpTransport, RequestsDrugCatalog, ReqwestTransport,
-    DEFAULT_USER_AGENT,
+    RetryEvent, RetryObserver, DEFAULT_USER_AGENT,
 };

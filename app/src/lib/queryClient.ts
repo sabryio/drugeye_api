@@ -8,6 +8,9 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: CACHE_MAX_AGE_MS,
       gcTime: Infinity,
+      // The Rust transport owns the HTTP retry loop (linear backoff with
+      // progress events), so TanStack Query must not retry a command again.
+      retry: false,
     },
   },
 });

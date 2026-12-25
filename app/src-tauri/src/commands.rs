@@ -6,7 +6,9 @@
 //! adapter keeps ASP.NET session state and is not thread-safe, so access is
 //! serialized through a mutex-guarded pool of independent clients.
 
-use drugeye_api::{DrugEyeClient, SearchButton};
+use std::sync::Arc;
+
+use drugeye_api::{DrugEyeClient, RetryObserver, SearchButton};
 use tauri::State;
 use tokio::sync::Mutex;
 
@@ -24,12 +26,14 @@ const POOL_SIZE: usize = 3;
 /// HTTP call, so a waiting command never blocks a running one.
 pub struct AppState {
     pool: Mutex<Vec<DrugEyeClient>>,
+    retry_observer: RetryObserver,
 }
 
 impl AppState {
-    pub fn new(size: usize) -> Self {
+    pub fn new(size: usize, retry_observer: RetryObserver) -> Self {
         Self {
             pool: Mutex::new(Vec::with_capacity(size)),
+            retry_observer,
         }
     }
 }
@@ -39,8 +43,10 @@ async fn acquire(state: &AppState) -> Result<DrugEyeClient, AppError> {
     if let Some(client) = guard.pop() {
         return Ok(client);
     }
-    // Pool is empty; create a fresh client.
-    DrugEyeClient::new().map_err(AppError::from)
+    let observer = Arc::clone(&state.retry_observer);
+    drop(guard);
+    // Pool is empty; create a fresh client that reports retry progress.
+    DrugEyeClient::new_with_retry_observer(observer).map_err(AppError::from)
 }
 
 async fn release(state: &AppState, client: DrugEyeClient) {

@@ -9,8 +9,9 @@ import {
   formatRelativeTime,
   parseDescription,
 } from "../lib/format";
+import { useUpstreamRetry } from "../hooks/useUpstreamRetry";
 import { DescriptionBody } from "./DescriptionBody";
-import { ErrorNotice } from "./ErrorNotice";
+import { ErrorNotice, RetryNotice } from "./ErrorNotice";
 import { Fact } from "./Fact";
 import { UrlRow } from "./UrlRow";
 
@@ -46,8 +47,7 @@ export function OverviewTab({ record, active }: OverviewTabProps) {
     enabled: active,
   });
 
-  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
-  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
+  const retryProgress = useUpstreamRetry("get_details", detailsQuery.isFetching);
 
   const details = detailsQuery.data;
   const isStale = detailsQuery.isStale && detailsQuery.dataUpdatedAt > 0;
@@ -109,16 +109,27 @@ export function OverviewTab({ record, active }: OverviewTabProps) {
           </div>
         </div>
 
-        {detailsQuery.status === "pending" ? <DetailsSkeleton /> : null}
+        {retryProgress && detailsQuery.status !== "success" ? (
+          <RetryNotice progress={retryProgress} compact />
+        ) : null}
 
-        {detailsQuery.status === "error" && detailsQuery.error ? (
+        {detailsQuery.status === "pending" && !retryProgress ? (
+          <DetailsSkeleton />
+        ) : null}
+
+        {detailsQuery.status === "error" &&
+        detailsQuery.error &&
+        !retryProgress ? (
           <ErrorNotice
             error={toErrorInfo(detailsQuery.error)}
             onRetry={() => void detailsQuery.refetch()}
             retryLabel="Retry details"
             compact
-            retryBackoffMs={retryBackoffMs}
           />
+        ) : null}
+
+        {detailsQuery.status === "success" && retryProgress ? (
+          <RetryNotice progress={retryProgress} compact />
         ) : null}
 
         {detailsQuery.status === "success" && details ? (

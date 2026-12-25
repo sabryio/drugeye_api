@@ -9,7 +9,9 @@ use crate::domain::{
     details_url, gname_page_url, normalize_base_url, origin_of, search_page_url, DrugDetails,
     DrugEyeError, DrugName, DrugRecord, Gname, GnameKind, ImageInfo, Result,
 };
-use crate::infrastructure::http::{HttpMethod, HttpRequest, HttpTransport, ReqwestTransport};
+use crate::infrastructure::http::{
+    HttpMethod, HttpRequest, HttpTransport, ReqwestTransport, RetryObserver,
+};
 use crate::infrastructure::parser::DrugEyeHtmlParser;
 use crate::infrastructure::settings::DrugEyeConfig;
 
@@ -65,6 +67,13 @@ impl<T: HttpTransport> RequestsDrugCatalog<T> {
         self
     }
 
+    /// Install a callback that observes per-attempt HTTP retry progress.
+    #[must_use]
+    pub fn with_retry_observer(mut self, observer: RetryObserver) -> Self {
+        self.transport.set_retry_observer(observer);
+        self
+    }
+
     /// Override how many fresh sessions are tried for `gname` pages.
     #[must_use]
     pub fn with_gname_attempts(mut self, attempts: usize) -> Self {
@@ -97,7 +106,7 @@ impl<T: HttpTransport> RequestsDrugCatalog<T> {
         Ok(())
     }
 
-    async fn ensure_search_session(&mut self) -> Result<()> {
+    async fn ensure_search_session(&mut self, operation: &'static str) -> Result<()> {
         if !self.hidden_fields.is_empty() {
             return Ok(());
         }
@@ -108,6 +117,7 @@ impl<T: HttpTransport> RequestsDrugCatalog<T> {
             .request(
                 self.session()?,
                 &HttpRequest {
+                    operation,
                     method: HttpMethod::Get,
                     url: page.clone(),
                     form: None,
@@ -137,6 +147,10 @@ impl<T: HttpTransport> RequestsDrugCatalog<T> {
     ) -> Result<Vec<DrugRecord>> {
         let url = gname_page_url(&self.base_url, gname, kind)?;
         let page = search_page_url(&self.base_url)?;
+        let operation = match kind {
+            GnameKind::Geno => "get_similars",
+            GnameKind::Alto => "get_alternatives",
+        };
         let total_attempts = attempts.max(1);
         let mut last_records: Vec<DrugRecord> = Vec::new();
 
@@ -147,6 +161,7 @@ impl<T: HttpTransport> RequestsDrugCatalog<T> {
                 .request(
                     &session,
                     &HttpRequest {
+                        operation,
                         method: HttpMethod::Get,
                         url: url.clone(),
                         form: None,
@@ -172,7 +187,7 @@ impl<T: HttpTransport> RequestsDrugCatalog<T> {
 
 impl<T: HttpTransport> DrugCatalog for RequestsDrugCatalog<T> {
     async fn search(&mut self, query: &SearchQuery) -> Result<Vec<DrugRecord>> {
-        self.ensure_search_session().await?;
+        self.ensure_search_session("search").await?;
 
         let (field_name, field_value) = query.button().posted_field();
         let mut form: Vec<(String, String)> = self
@@ -193,6 +208,7 @@ impl<T: HttpTransport> DrugCatalog for RequestsDrugCatalog<T> {
             .request(
                 self.session()?,
                 &HttpRequest {
+                    operation: "search",
                     method: HttpMethod::Post,
                     url: page_url.clone(),
                     form: Some(form),
@@ -218,6 +234,7 @@ impl<T: HttpTransport> DrugCatalog for RequestsDrugCatalog<T> {
             .request(
                 self.session()?,
                 &HttpRequest {
+                    operation: "get_details",
                     method: HttpMethod::Get,
                     url: url.clone(),
                     form: None,
@@ -260,6 +277,7 @@ impl<T: HttpTransport> DrugCatalog for RequestsDrugCatalog<T> {
         self.ensure_http_session()?;
 
         let show_request = HttpRequest {
+            operation: "get_image_info",
             method: HttpMethod::Get,
             url: show_url.clone(),
             form: None,

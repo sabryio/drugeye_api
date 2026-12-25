@@ -36,7 +36,7 @@ panels costs nothing beyond wiring them in.
 **Acceptance criteria**:
 
 - **AC-1**: A user can star any drug record from the results list or the inspector header. The star
-  persists across app restarts (written to disk via `plugin-store`, key `drugeye.favorites`).
+  persists across app restarts (written to disk via `plugin-store`, key `superdrugeye.favorites`).
 - **AC-2**: A user can unstar a favorite from the results list, the inspector header, or the
   Favorites section in the sidebar. The record is removed immediately from disk.
 - **AC-3**: The sidebar shows a Favorites section listing all starred medicines by name and price,
@@ -135,7 +135,7 @@ FavoriteRecord {
   pinned_at:  string       // ISO-8601 timestamp, used for newest-first ordering
 }
 
-favorites: FavoriteRecord[]  // stored as JSON array at key "drugeye.favorites" via plugin-store
+favorites: FavoriteRecord[]  // stored as JSON array at key "superdrugeye.favorites" via plugin-store
                               // identity key: recordKey(record) from lib/format.ts
 
 TrayEntry {
@@ -194,13 +194,13 @@ New frontend hooks and components (see modules table below).
 **Security model**:
 
 Data is local only. No network calls, no user accounts, no cross-process sharing. `plugin-store`
-writes to `%APPDATA%\com.drugeye.app\` on Windows, isolated to the current OS user. No compliance
+writes to `%APPDATA%\com.superdrugeye.desktop\` on Windows, isolated to the current OS user. No compliance
 scope applies.
 
 **Configuration required**:
 
 None. `@tauri-apps/plugin-store` is added as a dependency; it reads no environment variables.
-The store key `drugeye.favorites` is a constant in `lib/constants.ts`.
+The store key `superdrugeye.favorites` is a constant in `lib/constants.ts`.
 
 **New modules**:
 
@@ -272,7 +272,7 @@ resize. `comparisonOpen` is a `boolean` state variable in `App.tsx`, set to `tru
 
 1. Install `@tauri-apps/plugin-store` and register it in `src-tauri/src/lib.rs`; add the store
    permission to `capabilities/default.json`. satisfies **AC-1** (prerequisite).
-2. Add `FAVORITES_STORE_KEY = "drugeye.favorites"` to `lib/constants.ts`. satisfies **AC-1**.
+2. Add `FAVORITES_STORE_KEY = "superdrugeye.favorites"` to `lib/constants.ts`. satisfies **AC-1**.
 3. Implement `hooks/useFavorites.ts`: load from store on mount, expose `favorites`, `add`,
    `remove`, `isFavorite`; catch and surface store errors. satisfies **AC-1**, **AC-2**.
 4. Implement `components/FavoritesSection.tsx` and wire into `Sidebar.tsx`; star/unstar buttons,

@@ -10,7 +10,12 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister }}
+      persistOptions={{
+        persister,
+        // Keep stale entries available so the query-level 24 h check can show
+        // them with a stale badge while refetching; caps handle cache size.
+        maxAge: Number.POSITIVE_INFINITY,
+      }}
     >
       <App />
     </PersistQueryClientProvider>

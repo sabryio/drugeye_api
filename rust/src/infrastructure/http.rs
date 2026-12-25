@@ -3,6 +3,8 @@
 //! The transport port is defined here (rather than in the domain) because it
 //! is an infrastructure detail shared by the gateway and its test doubles.
 
+use std::sync::Arc;
+
 use reqwest::header::{
     HeaderMap, HeaderValue, ACCEPT, ACCEPT_LANGUAGE, ORIGIN, REFERER, USER_AGENT,
 };
@@ -32,6 +34,8 @@ impl HttpMethod {
 /// Owned HTTP request description passed to a transport.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpRequest {
+    /// Logical command that triggered this request (for retry progress UI).
+    pub operation: &'static str,
     /// HTTP verb.
     pub method: HttpMethod,
     /// Absolute request URL.
@@ -55,6 +59,26 @@ pub struct HttpResponse {
     pub status_code: u16,
 }
 
+/// Progress notification emitted before a failed HTTP attempt is retried.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetryEvent {
+    /// Logical command that triggered the failed request.
+    pub operation: &'static str,
+    /// Request URL that failed.
+    pub url: String,
+    /// Attempt number that just failed (1-based).
+    pub attempt: u32,
+    /// Total attempts configured for this request.
+    pub max_attempts: u32,
+    /// Backoff delay before the next attempt, in milliseconds.
+    pub delay_ms: u64,
+    /// Transport error message from the failed attempt.
+    pub message: String,
+}
+
+/// Callback notified whenever a failed request is scheduled for retry.
+pub type RetryObserver = Arc<dyn Fn(RetryEvent) + Send + Sync>;
+
 /// HTTP transport port used by the gateway (implemented by test fakes too).
 #[allow(async_fn_in_trait)]
 pub trait HttpTransport: Send + Sync {
@@ -70,6 +94,9 @@ pub trait HttpTransport: Send + Sync {
 
     /// Return whether `HEAD url` succeeds (used for optional image checks).
     async fn exists(&self, url: &str) -> bool;
+
+    /// Install a callback that observes per-attempt retry progress.
+    fn set_retry_observer(&mut self, _observer: RetryObserver) {}
 }
 
 /// `reqwest` implementation of [`HttpTransport`].
@@ -80,6 +107,7 @@ pub trait HttpTransport: Send + Sync {
 pub struct ReqwestTransport {
     config: DrugEyeConfig,
     headers: HeaderMap,
+    retry_observer: Option<RetryObserver>,
 }
 
 impl ReqwestTransport {
@@ -99,6 +127,7 @@ impl ReqwestTransport {
         Ok(Self {
             config: config.clone(),
             headers,
+            retry_observer: None,
         })
     }
 
@@ -166,6 +195,16 @@ impl HttpTransport for ReqwestTransport {
                     last_message = message;
                     if attempt < attempts {
                         let delay = self.config.retry_backoff.mul_f64(f64::from(attempt));
+                        if let Some(observer) = &self.retry_observer {
+                            observer(RetryEvent {
+                                operation: request.operation,
+                                url: request.url.clone(),
+                                attempt,
+                                max_attempts: attempts,
+                                delay_ms: u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
+                                message: last_message.clone(),
+                            });
+                        }
                         if !delay.is_zero() {
                             tokio::time::sleep(delay).await;
                         }
@@ -192,5 +231,9 @@ impl HttpTransport for ReqwestTransport {
             Ok(response) => response.status().is_success(),
             Err(_) => false,
         }
+    }
+
+    fn set_retry_observer(&mut self, observer: RetryObserver) {
+        self.retry_observer = Some(observer);
     }
 }

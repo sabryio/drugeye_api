@@ -114,6 +114,12 @@ directly. The cost is two additional first party TanStack packages that follow t
 same release cadence as the already installed `@tanstack/react-query`, and a one-time
 cold start for the cache after the migration.
 
+**Implementation note**: the HTTP retry loop remains in the Rust transport, which
+emits per-attempt `upstream-retry` progress events. Components consume those events
+through `hooks/useUpstreamRetry.ts` and source stale badge labels from `useQuery`
+timestamps; `runtime_info.retry_backoff_ms` is configuration information, not a
+countdown fallback.
+
 ## References
 
 **Project sources**:

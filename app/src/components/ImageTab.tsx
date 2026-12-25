@@ -10,8 +10,9 @@ import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { orpc } from "../rpc/orpc";
 import { toErrorInfo, type DrugRecord } from "../lib/api";
+import { useUpstreamRetry } from "../hooks/useUpstreamRetry";
 import { EmptyState } from "./EmptyState";
-import { ErrorNotice } from "./ErrorNotice";
+import { ErrorNotice, RetryNotice } from "./ErrorNotice";
 import { Fact } from "./Fact";
 import { ImagePreview } from "./ImagePreview";
 import { UrlRow } from "./UrlRow";
@@ -32,8 +33,7 @@ export function ImageTab({ record, active }: ImageTabProps) {
     enabled: active && Boolean(code),
   });
 
-  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
-  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
+  const retryProgress = useUpstreamRetry("get_image_info", imageQuery.isFetching);
 
   const info = imageQuery.data;
   const sourceCount = useMemo(() => {
@@ -81,7 +81,11 @@ export function ImageTab({ record, active }: ImageTabProps) {
         </Field>
       </div>
 
-      {imageQuery.status === "pending" ? (
+      {retryProgress && imageQuery.status !== "success" ? (
+        <RetryNotice progress={retryProgress} compact />
+      ) : null}
+
+      {imageQuery.status === "pending" && !retryProgress ? (
         <div className="image-loading" aria-hidden="true">
           <div className="image-frame image-frame-loading">
             <span className="skeleton skeleton-image" />
@@ -105,14 +109,19 @@ export function ImageTab({ record, active }: ImageTabProps) {
         </div>
       ) : null}
 
-      {imageQuery.status === "error" && imageQuery.error ? (
+      {imageQuery.status === "error" &&
+      imageQuery.error &&
+      !retryProgress ? (
         <ErrorNotice
           error={toErrorInfo(imageQuery.error)}
           onRetry={() => void imageQuery.refetch()}
           retryLabel="Retry image info"
           compact
-          retryBackoffMs={retryBackoffMs}
         />
+      ) : null}
+
+      {imageQuery.status === "success" && retryProgress ? (
+        <RetryNotice progress={retryProgress} compact />
       ) : null}
 
       {imageQuery.status === "success" && info ? (

@@ -32,22 +32,26 @@ code.
   disk without a network round trip. A stale badge shows until the background refetch
   completes.
 - **AC-2** Search results, drug details, similars, and alternatives are persisted to
-  disk after each successful fetch, using the same store files as spec 0002
-  (`drugeye-cache-search.json`, `drugeye-cache-details.json`,
-  `drugeye-cache-gname.json`).
+  disk after each successful fetch in the single TanStack Query cache blob
+  (`superdrugeye-cache-query.json`, store key `superdrugeye.query.cache`) using
+  the oRPC-generated query keys.
 - **AC-3** Selecting a record triggers background prefetch of its details, similars,
   and alternatives. Opening those inspector tabs renders without a loading skeleton
   when the prefetch has completed.
 - **AC-4** Background prefetch and foreground search run concurrently without blocking
   each other. The Rust pool from spec 0002 remains in place.
-- **AC-5** Clicking a recent search restores cached results instantly with no network
-  request. Rapid clicks between two recent searches never flash one item's data while
-  the other is selected. The last clicked item always wins.
+- **AC-5** Clicking a recent search restores cached results instantly without waiting
+  for a foreground network request, then refreshes in the background without showing a
+  loading state. Rapid clicks between two recent searches never flash one item's data
+  while the other is selected. The last clicked item always wins.
 - **AC-6** `OverviewTab` and `RelatedTab` show a stale badge when serving data older
   than `CACHE_MAX_AGE_MS`. The badge disappears once fresh data arrives.
-- **AC-7** When an `UPSTREAM` error occurs, `ErrorNotice` shows a live retry countdown
-  sourced from `runtime_info.retry_backoff_ms`. Components read this directly without
-  it being threaded as a prop through `Inspector`.
+- **AC-7** While an upstream request is being retried, `ErrorNotice` (rendered through
+  `RetryNotice`) shows a live retry countdown that resets on each retry attempt from
+  Rust transport retry progress events (`upstream-retry`). The countdown shows
+  `"Retrying…"` at 0 until the attempt resolves; the final `UPSTREAM` error notice
+  shown after all attempts fail is static. Components read retry progress through
+  `useUpstreamRetry` directly without it being threaded as a prop through `Inspector`.
 - **AC-8** `Sidebar` reads runtime info directly without it being threaded as a prop
   through `App`.
 - **AC-9** The custom cache layer (`useResource`, `useCachedResource`, `useDiskCache`,
@@ -62,29 +66,29 @@ and React context slices for search and selection state.
 
 **New modules**:
 
-| Module                         | Responsibility                                                                                                                                               |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rpc/orpc.ts`                  | `export const orpc = createRouterUtils(client)` — typed query keys and fetchers from the oRPC contract                                                       |
-| `lib/queryClient.ts`           | `QueryClient` singleton with `staleTime: CACHE_MAX_AGE_MS`, `gcTime`, and the plugin-store persister wired                                                   |
-| `lib/persister.ts`             | Thin adapter over `@tauri-apps/plugin-store` satisfying the `AsyncStoragePersister` interface (`getItem` / `setItem` / `removeItem`)                         |
-| `context/SearchContext.tsx`    | `search` state, `selectedRecord`, `performSearch`, `handleRecent`, `handleSelect` — extracted from `App`; provides `useSearch()` and `useSelection()`        |
-| `context/InspectorContext.tsx` | `activeTab`, `setActiveTab` — extracted from `App`; provides `useInspectorTab()`, consumed by both `Sidebar` and `Inspector` without threading through `App` |
+| Module                         | Responsibility                                                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rpc/orpc.ts`                  | `export const orpc = createRouterUtils(client)` - typed query keys and fetchers from the oRPC contract                                                             |
+| `lib/queryClient.ts`           | `QueryClient` singleton with `staleTime: CACHE_MAX_AGE_MS`, `gcTime: Infinity`, `retry: false` (Rust owns retries), and the plugin-store persister wired           |
+| `lib/persister.ts`             | Thin adapter over `@tauri-apps/plugin-store` satisfying the `AsyncStoragePersister` interface (`getItem` / `setItem` / `removeItem`) in `superdrugeye-cache-query.json` |
+| `lib/cacheEviction.ts`         | `pruneCacheBlob` enforces the 50 search / 200 details / 200 gname caps on write and hydration, dropping oldest entries by `dataUpdatedAt`                          |
+| `hooks/useUpstreamRetry.ts`    | Listens for Rust `upstream-retry` events and exposes live per-operation retry progress as `RetryProgress`                                                          |
+| `context/SearchContext.tsx`    | Live `useQuery` search observer plus `selectedRecord`, `performSearch`, `handleRecent`, `handleSelect`; restores newest cached recent search and invalidates for background refetch |
+| `context/InspectorContext.tsx` | `activeTab`, `setActiveTab` - extracted from `App`; provides `useInspectorTab()`, consumed by both `Sidebar` and `Inspector` without threading through `App`       |
 
 **Changed modules**:
 
 | Module             | Change                                                                                                                                                                                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tsx`         | Wrap tree in `QueryClientProvider` (with `queryClient` from `lib/queryClient.ts`) and `PersistQueryClientProvider` (with the plugin-store persister)                                                                                              |
+| `main.tsx`         | Wrap tree in `PersistQueryClientProvider` with the `queryClient` and persister; `maxAge: Infinity` keeps aged entries so the query-level stale check shows them and refetches them instead of discarding the blob                             |
 | `App.tsx`          | Remove `runtime` prop threading, `useResource` for runtime, `searchCache` import, manual cache write, restore-on-mount effect, `handleRecent` race guard. Add `SearchProvider` and `InspectorProvider`. Shrinks to layout and global effects only |
-| `OverviewTab.tsx`  | Replace `useCachedResource` with `useQuery(orpc.get_details.queryOptions(...))`. Show stale badge from `dataUpdatedAt` and `isStale`                                                                                                              |
-| `RelatedTab.tsx`   | Replace `useCachedResource` with `useQuery(orpc.get_similars.queryOptions(...))` and `useQuery(orpc.get_alternatives.queryOptions(...))`                                                                                                          |
+| `OverviewTab.tsx`  | Use `useQuery(orpc.get_details.queryOptions(...))`, stale badge from `dataUpdatedAt` and `isStale`, and `useUpstreamRetry("get_details", isFetching)` for retry notices                                                                              |
+| `RelatedTab.tsx`   | Use `useQuery(orpc.get_similars/alternatives.queryOptions(...))`, stale badges, and `useUpstreamRetry` for retry notices                                                                                                                           |
+| `ImageTab.tsx`     | Use `useUpstreamRetry("get_image_info", isFetching)` for retry notices                                                                                                                                                                            |
+| `ResultsPanel.tsx` | Render search output, stale badge, and retry notices from `useSearch()` and `useUpstreamRetry("search", isFetching)`                                                                                                                              |
+| `ErrorNotice.tsx`  | Accept `retryProgress?: RetryProgress`; `RetryCountdown` recomputes remaining delay from `receivedAt + delayMs`; `RetryNotice` renders progress through `ErrorNotice`                                                                                |
 | `Inspector.tsx`    | Remove `retryBackoffMs` prop; remove tab prop threading                                                                                                                                                                                           |
-| `OverviewTab.tsx`  | Remove `retryBackoffMs` prop; read `runtime_info` directly via `useQuery(orpc.runtime_info.queryOptions())`                                                                                                                                       |
-| `RelatedTab.tsx`   | Same                                                                                                                                                                                                                                              |
-| `ImageTab.tsx`     | Same                                                                                                                                                                                                                                              |
-| `ResultsPanel.tsx` | Same                                                                                                                                                                                                                                              |
 | `Sidebar.tsx`      | Remove `runtime` prop; call `useQuery(orpc.runtime_info.queryOptions())` directly                                                                                                                                                                 |
-| `App.tsx`          | Remove `runtime` prop passed to `Sidebar` and `Inspector`                                                                                                                                                                                         |
 
 **Deleted modules**:
 
@@ -98,27 +102,26 @@ and React context slices for search and selection state.
 **Data flow after refactor**:
 
 ```
-QueryClientProvider (queryClient + persister)
-  PersistQueryClientProvider
-    SearchProvider (search state, selectedRecord, performSearch, handleRecent)
-      InspectorProvider (activeTab)
-        App (layout, global effects, prefetch on selectedRecord)
-          Sidebar  —— useQuery(orpc.runtime_info) directly
-          ResultsPanel —— useQuery(orpc.runtime_info) for retryBackoffMs
-          Inspector —— useInspectorTab() from context
-            OverviewTab —— useQuery(orpc.get_details), useQuery(orpc.runtime_info)
-            RelatedTab  —— useQuery(orpc.get_similars/alternatives), useQuery(orpc.runtime_info)
-            ImageTab    —— useQuery(orpc.runtime_info)
+PersistQueryClientProvider (queryClient + persister)
+  SearchProvider (live useQuery search observer, selectedRecord, performSearch, handleRecent)
+    InspectorProvider (activeTab)
+      App (layout, global effects, prefetch on selectedRecord)
+        Sidebar  -- useQuery(orpc.runtime_info) directly
+        ResultsPanel -- useSearch() + useUpstreamRetry("search")
+        Inspector -- useInspectorTab() from context
+          OverviewTab -- useQuery(orpc.get_details), useUpstreamRetry("get_details")
+          RelatedTab  -- useQuery(orpc.get_similars/alternatives), useUpstreamRetry("get_similars"/"get_alternatives")
+          ImageTab    -- useQuery(orpc.get_image_info), useUpstreamRetry("get_image_info")
 ```
 
 **Cache key strategy**:
 
 The oRPC bridge generates cache keys from the contract route name and the input object.
-The same keys used in spec 0002 store files must map to these query keys so the persister
-can round trip correctly. The persister stores the full TanStack Query cache (all queries
-in one serialized blob) keyed by a single store key rather than separate per-data-type
-files. This replaces the three separate store files from spec 0002 with a single
-`drugeye-cache-query.json` store file.
+Cache keys are shaped like `[["search"], { input: { input: { term, button } }, type: "query" }]`.
+The persister stores the full TanStack Query cache (all queries in one serialized blob)
+under a single store key in `superdrugeye-cache-query.json` rather than separate
+per-data-type files. This replaces the three separate store files from spec 0002
+with one persisted blob; per-type caps are still enforced on write and hydration.
 
 **Stale badge**:
 
@@ -135,12 +138,14 @@ instance is available via `useQueryClient()`.
 
 **Race condition on rapid recent clicks**:
 
-TanStack Query's query key model eliminates the race by design. Each recent click sets
-`selectedRecord` in `SearchContext` (which updates immediately, synchronously) and
-triggers `queryClient.setQueryData` to seed the cache from the stored entry if present,
-then `refetchQueries` to background refresh. The last clicked item's key governs the
-active query; stale responses from earlier clicks are ignored because their query keys no
-longer match the current input.
+TanStack Query's query key model eliminates the race by design. Each recent click
+dispatches `restore` in `SearchContext`, which synchronously sets `activeQuery` to the
+clicked entry. The single active search `useQuery` observer switches to that entry's
+query key; cached data renders immediately and any in-flight work for a previously
+clicked key no longer matches the active key, so it is ignored. `handleRecent` calls
+`queryClient.invalidateQueries({ queryKey })` so the active observer refetches in the
+background without showing a loading state. The last click's key governs the visible
+result.
 
 **plugin-store persister contract**:
 
@@ -155,32 +160,46 @@ interface AsyncStorage {
 }
 ```
 
-`lib/persister.ts` wraps one `loadStore("drugeye-cache-query.json")` call and implements
+`lib/persister.ts` wraps one `loadStore("superdrugeye-cache-query.json")` call and implements
 those three methods over it, storing the serialized cache under a single store key
-`"drugeye.query.cache"`.
+`"superdrugeye.query.cache"`.
 
 **Value sourcing**:
 
-| Action                          | Value produced / displayed | Source                                                                                              |
-| ------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------- |
-| Cache restore on open           | search results             | TanStack Query hydrates from persisted store via `PersistQueryClientProvider`                       |
-| Stale badge label               | relative time text         | `formatRelativeTime(dataUpdatedAt)` from `useQuery` result                                          |
-| Stale badge visibility          | `isStale: boolean`         | `useQuery` result field, true when `Date.now() - dataUpdatedAt > staleTime`                         |
-| Retry countdown initial value   | seconds                    | `Math.round(runtime_info.retry_backoff_ms / 1000)` via `useQuery(orpc.runtime_info.queryOptions())` |
-| Retry countdown tick            | decrement                  | `setInterval` in `RetryCountdown` component (unchanged)                                             |
-| Prefetch on selection           | warm cache                 | `queryClient.prefetchQuery(orpc.get_details/get_similars/get_alternatives.queryOptions(...))`       |
-| Recent click instant restore    | search output              | `queryClient.getQueryData(orpc.search.queryOptions(...).queryKey)`                                  |
-| Recent click background refresh | fresh data                 | `queryClient.refetchQueries({ queryKey })` after seeding                                            |
+| Action                           | Value produced / displayed | Source                                                                                                                               |
+| -------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Cache restore on open            | search results             | `SearchContext` scans `recent` newest-first for the first key with `queryClient.getQueryData<SearchOutput>` and restores it           |
+| Cache restore on open            | background refresh         | `queryClient.invalidateQueries({ queryKey })` marks the hydrated query stale; the live search `useQuery` observer refetches          |
+| Active search state              | output, error, fetching    | `useQuery(orpc.search.queryOptions(...))` with `enabled: activeQuery !== null`                                                        |
+| Stale badge visibility           | `isStale: boolean`         | `useQuery` `isStale && dataUpdatedAt > 0` (true while invalidated or older than `staleTime`)                                           |
+| Stale badge label                | relative time text         | `formatRelativeTime(dataUpdatedAt)` from the `useQuery` result                                                                        |
+| Search output on recent click    | search results             | `queryClient.getQueryData` for present/absent check, then `restore` dispatch; live `useQuery` reads the hydrated/cached entry         |
+| Recent click background refresh  | fresh data                 | `queryClient.invalidateQueries({ queryKey })`; the active observer refetches in the background                                        |
+| Retry countdown initial value    | seconds                    | `RetryProgress` from `upstream-retry` event (`attempt`, `maxAttempts`, `delayMs`, `receivedAt`) exposed by `useUpstreamRetry`         |
+| Retry countdown tick             | live remaining time        | `setInterval` in `RetryCountdown` recomputes `receivedAt + delayMs - now`; shows `Retrying…` at 0                                      |
+| Retry progress clearing          | hidden after fetch         | `useUpstreamRetry` clears the operation when `isFetching` is false or its consumer unmounts                                            |
+| Retry ownership                  | retry attempts             | Rust HTTP transport (linear backoff up to `max_attempts`); `QueryClient` sets `retry: false` so TanStack Query does not retry commands |
+| Prefetch on selection            | warm cache                 | `queryClient.prefetchQuery(orpc.get_details/get_similars/get_alternatives.queryOptions(...))`                                          |
+| Eviction entries to drop         | over-cap entries           | `pruneCacheBlob` groups `clientState.queries` by route, sorts by `dataUpdatedAt`/`dehydratedAt` ascending, drops oldest over cap        |
+| Persist hydration age limit      | cached entries kept        | `persistOptions.maxAge: Infinity`; per-query 24 h staleness is handled by `staleTime` and `isStale`                                    |
 
 **Key invariants**:
 
 - `QueryClient` is a singleton. One instance is created in `lib/queryClient.ts` and
-  passed to `QueryClientProvider`; `useQueryClient()` everywhere else.
-- The persister writes the full cache on every mutation. `staleTime` is set to
-  `CACHE_MAX_AGE_MS` so queries served from the persisted cache are immediately stale
-  and trigger a background refetch.
-- `runtime_info` is fetched once and shared across all consumers via TanStack Query's
-  deduplication. No component fetches it more than once per cache window.
+  passed to `PersistQueryClientProvider`; `useQueryClient()` everywhere else.
+- The persister writes the full cache on every mutation after running `pruneCacheBlob`
+  (50 search / 200 details / 200 gname), and prunes hydrated data on read too.
+- `staleTime` is `CACHE_MAX_AGE_MS`: entries older than 24 hours are stale and refetch
+  on next access. Restored and recent-click search queries are also explicitly
+  invalidated so cached output shows immediately with a stale badge while refetching in
+  the background.
+- `QueryClient` sets `retry: false`; the Rust transport owns retries and emits
+  `upstream-retry` events for each scheduled attempt. The final error notice after the
+  last attempt is static.
+- `PersistQueryClientProvider` uses `maxAge: Infinity` so entries older than 24 hours
+  hydrate, display as stale, and refetch instead of silently discarding the whole blob.
+- `runtime_info` is fetched once and shared via TanStack Query deduplication; `Sidebar`
+  consumes it directly for the live source card.
 - `InspectorContext` is the single source of truth for `activeTab`. `Sidebar` and
   `Inspector` both read from it; `App` does not own or thread the tab state.
 - Prefetch calls are fire-and-forget (no `await`). They write into the cache; consumer
@@ -219,10 +238,12 @@ Both are first party TanStack packages that follow the same release cadence as
   completes without extra delay (Rust pool handles concurrency). Verifies **AC-4**.
 - Rapid recent clicks: click ibuprofen then immediately paracetamol. Confirm
   paracetamol results show, ibuprofen never flashes. Verifies **AC-5**.
-- Stale badge: set `CACHE_MAX_AGE_MS` to 1 ms in test, confirm badge shows.
-  Verifies **AC-6**.
-- Retry countdown: disconnect network, search. Confirm countdown ticks down and reads
-  from `runtime_info.retry_backoff_ms`. Verifies **AC-7**.
+- Stale badge: age a cached search/details/similars `dataUpdatedAt` past 24 hours,
+  reopen the app, and confirm the stale badge shows while the query refetches; the
+  badge clears after fresh data arrives. Verifies **AC-6**.
+- Retry countdown: point the app at an unreachable port and search. Confirm the retry
+  notice shows a live countdown, resets on each of the 6 attempts, shows `Retrying…`
+  at 0, and disappears into a static final error notice. Verifies **AC-7**.
 - Sidebar runtime: confirm `Sidebar` renders runtime info without `runtime` prop on
   `App`. Verifies **AC-8**.
 - Dead code: confirm `useResource.ts`, `useCachedResource.ts`, `useDiskCache.ts`, and
@@ -237,59 +258,65 @@ Both are first party TanStack packages that follow the same release cadence as
    Satisfies **AC-3**, **AC-7** (prerequisite for query consumers).
 
 3. Create `lib/persister.ts`: thin `AsyncStorage` adapter over `plugin-store` using
-   `drugeye-cache-query.json` and store key `"drugeye.query.cache"`.
+   `superdrugeye-cache-query.json` and store key `"superdrugeye.query.cache"`, running
+   `pruneCacheBlob` from `lib/cacheEviction.ts` on read and write.
    Satisfies **AC-1**, **AC-2** (persistence layer).
 
 4. Create `lib/queryClient.ts`: `QueryClient` with `defaultOptions.queries.staleTime:
-CACHE_MAX_AGE_MS` and `gcTime: Infinity`. Wire persister via
-   `createAsyncStoragePersister`. Satisfies **AC-1**, **AC-2**, **AC-6**.
+   CACHE_MAX_AGE_MS`, `gcTime: Infinity`, and `retry: false`. Wire persister via
+   `createAsyncStoragePersister`. Satisfies **AC-1**, **AC-2**, **AC-6**, **AC-7**.
 
-5. Update `main.tsx`: wrap tree in `PersistQueryClientProvider` (using `queryClient`
-   and the persister from step 4). Satisfies **AC-1**, **AC-2**.
+5. Update `main.tsx`: wrap tree in `PersistQueryClientProvider` (using `queryClient`,
+   the persister from step 4, and `maxAge: Infinity`). Satisfies **AC-1**, **AC-2**,
+   **AC-6**.
 
-6. Create `context/SearchContext.tsx`: extract `search`, `selectedRecord`,
-   `performSearch`, `handleRecent`, `handleSelect` from `App`. `handleRecent` reads
-   from TanStack Query cache via `queryClient.getQueryData` / `refetchQueries` instead
-   of `searchCache`. Satisfies **AC-5**.
+6. Create `context/SearchContext.tsx`: extract `activeQuery`, `selectedRecord`,
+   `performSearch`, `handleRecent`, `handleSelect` from `App`. Drive visible search
+   output from a live `useQuery(orpc.search.queryOptions(...))` observer enabled while
+   an active query exists; on restore, pick the newest recent search with cached output
+   and invalidate its key for background refetch. `handleRecent` reads cached output via
+   `queryClient.getQueryData` and calls `queryClient.invalidateQueries({ queryKey })`.
+   Satisfies **AC-1**, **AC-5**, **AC-6**.
 
 7. Create `context/InspectorContext.tsx`: extract `activeTab` / `setActiveTab`.
    Update `Sidebar` and `Inspector` to consume it directly. Satisfies **AC-8**
-   (removes the tab threading chain; a prerequisite for removing `retryBackoffMs`
-   drilling too).
+   (removes the tab threading chain).
 
 8. Replace `useResource` for `runtime_info` in `App` with
    `useQuery(orpc.runtime_info.queryOptions())`. Remove `runtime` prop from `Sidebar`
    and `Inspector`. Update `Sidebar` to call `useQuery(orpc.runtime_info.queryOptions())`
-   directly. Satisfies **AC-7**, **AC-8**.
+   directly. Satisfies **AC-8**.
 
 9. Replace `useCachedResource` in `OverviewTab` with
-   `useQuery(orpc.get_details.queryOptions({ input: { name } }))`. Remove `retryBackoffMs`
-   prop; source it from `useQuery(orpc.runtime_info.queryOptions())` directly in the
-   component. Add stale badge from `isStale` and `dataUpdatedAt`. Satisfies **AC-3**,
-   **AC-6**, **AC-7**.
+   `useQuery(orpc.get_details.queryOptions({ input: { name } }))`. Add stale badge
+   from `isStale` and `dataUpdatedAt`, and `useUpstreamRetry("get_details", isFetching)`
+   for retry notices. Satisfies **AC-3**, **AC-6**, **AC-7**.
 
 10. Replace `useCachedResource` in `RelatedTab` with
-    `useQuery(orpc.get_similars/get_alternatives.queryOptions(...))`. Same
-    `retryBackoffMs` and stale badge treatment as step 9. Satisfies **AC-3**, **AC-6**,
-    **AC-7**.
+    `useQuery(orpc.get_similars/get_alternatives.queryOptions(...))`. Same stale badge
+    treatment as step 9, with `useUpstreamRetry` for the matching operation.
+    Satisfies **AC-3**, **AC-6**, **AC-7**.
 
-11. Update `ImageTab` and `ResultsPanel`: remove `retryBackoffMs` prop, source it
-    directly from `useQuery(orpc.runtime_info.queryOptions())`.
-    Satisfies **AC-7**.
+11. Update `ImageTab` and `ResultsPanel` to use `useUpstreamRetry` for live retry
+    notices instead of retry props; `ResultsPanel` also renders the search stale badge
+    and `Retrying…` progress from `useSearch()` / `useUpstreamRetry("search")`.
+    Satisfies **AC-1**, **AC-5**, **AC-7**.
 
 12. Replace prefetch `useEffect` in `App` with
     `queryClient.prefetchQuery(orpc.get_details.queryOptions(...))` calls on
     `selectedRecord` change. Satisfies **AC-3**, **AC-4**.
 
-13. Update `SearchContext.handleRecent`: replace manual race guard and `searchCache`
-    reads with `queryClient.getQueryData` to serve cached data instantly, then
-    `queryClient.refetchQueries` for background refresh. Satisfies **AC-5**.
+13. Update `SearchContext.handleRecent` and the restore-on-open path: replace manual
+    race guard and `searchCache` reads with `queryClient.getQueryData` to decide cached
+    restoration and `queryClient.invalidateQueries({ queryKey })` for background
+    refresh by the active observer. Satisfies **AC-1**, **AC-5**, **AC-6**.
 
 14. Delete `hooks/useResource.ts`, `hooks/useCachedResource.ts`,
     `hooks/useDiskCache.ts`, `lib/cache.ts`. Verify no imports remain.
     Run `bun run typecheck`. Satisfies **AC-9**.
 
-15. Run `cargo clippy` and `bun run typecheck`; confirm both pass. Satisfies all ACs
+15. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+    `cargo test`, and `bun run typecheck`; confirm all pass. Satisfies all ACs
     (correctness gate).
 
 ## Consequences
@@ -308,7 +335,7 @@ CACHE_MAX_AGE_MS` and `gcTime: Infinity`. Wire persister via
 - Two new first party TanStack packages added
   (`query-async-storage-persister`, `react-query-persist-client`).
 - The persisted cache is now a single serialized blob
-  (`drugeye-cache-query.json`) rather than three separate typed store files.
+  (`superdrugeye-cache-query.json`) rather than three separate typed store files.
   The old three store files from spec 0002 are orphaned on disk after the first
   migration; they are harmless but not cleaned up automatically.
 - `PersistQueryClientProvider` serializes and deserializes the full cache on
@@ -316,25 +343,25 @@ CACHE_MAX_AGE_MS` and `gcTime: Infinity`. Wire persister via
 
 **Neutral**:
 
-- The `RetryCountdown` component in `ErrorNotice.tsx` is unchanged.
-- The Rust session pool from spec 0002 is unchanged.
+- `RetryCountdown` in `ErrorNotice.tsx` now recomputes remaining time from Rust
+  transport retry events (`RetryProgress` via `useUpstreamRetry`); final errors after
+  all attempts fail render without a countdown.
+- The Rust session pool and transport retry loop from spec 0002 remain in place.
 - `CACHE_MAX_AGE_MS`, `CACHE_MAX_SEARCH`, `CACHE_MAX_DETAILS`, `CACHE_MAX_GNAME`
-  constants remain in `lib/constants.ts`; `CACHE_MAX_SEARCH/DETAILS/GNAME` are no
-  longer used by the cache layer but can be removed in a follow up.
+  constants remain in `lib/constants.ts`; the eviction helper in
+  `lib/cacheEviction.ts` enforces the three entry caps on persister writes and
+  hydration.
 
 ## Follow-up
 
-- [ ] Remove `CACHE_MAX_SEARCH`, `CACHE_MAX_DETAILS`, `CACHE_MAX_GNAME` from
-      `lib/constants.ts` once confirmed they are no longer referenced anywhere.
-- [ ] Clean up the three orphaned spec 0002 store files
-      (`drugeye-cache-search.json`, `drugeye-cache-details.json`,
-      `drugeye-cache-gname.json`) from `%APPDATA%\com.drugeye.desktop\` on first
-      run after the migration (or document that they can be deleted manually).
+- [ ] Clean up legacy typed cache files (`drugeye-cache-search.json`,
+      `drugeye-cache-details.json`, `drugeye-cache-gname.json`) from previous
+      pre-refactor app-data locations on first run after the migration.
 - [ ] The `searchCache` write path in spec 0002 placed search output under
       `search:${term}:${button}` keys. After this refactor the query key is generated by
-      the oRPC bridge from the contract input object. Verify the two key shapes are
-      compatible, or accept that the first open after the migration treats the cache as
-      cold (old keys not readable by new query key format).
+      the oRPC bridge from the contract input object. The old typed files use a
+      different key format, so the first open after the migration treats the old cache
+      as cold (old keys are not readable by the new query key format).
 
 ## Rationale
 
@@ -343,9 +370,9 @@ Reasoning and options: see `rationale.md`.
 ## Migration plan
 
 **Strategy**: replace directly (no live production data at risk; this is a desktop app
-with local-only storage. The user's search history in `drugeye-cache-*.json` will not
-survive the key format change, so the first open after the migration is treated as a
-cold start. This is acceptable: the cache is a convenience, not a source of truth).
+with local-only storage. The user's search history in the legacy typed cache files will
+not survive the key format change, so the first open after the migration is treated as
+a cold start. This is acceptable: the cache is a convenience, not a source of truth).
 
 **Phases**:
 

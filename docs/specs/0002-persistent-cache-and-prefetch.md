@@ -45,27 +45,31 @@ this feature adds persistence and prefetch on top of them.
 
 **Acceptance criteria**:
 
-- **AC-1** — On app open, the last cached result for each previously run search
-  query is shown immediately in the results panel without a network request. A
-  "stale" badge is visible until a background re-fetch completes.
+- **AC-1** — On app open, the most recent cached search result is shown
+  immediately in the results panel without waiting for a network request. A
+  stale badge is visible until the background re-fetch completes.
 - **AC-2** — Search results, drug details, similars, and alternatives are written
-  to disk after each successful fetch. Cache keys follow the identity formula in
-  the data model section.
+  to disk after each successful fetch. They live in the single persisted TanStack
+  Query cache blob (`superdrugeye-cache-query.json`, store key
+  `superdrugeye.query.cache`), keyed by the oRPC-generated query key for each
+  route and input.
 - **AC-3** — When a record is selected, the app pre-fetches its details, similars,
   and alternatives in the background. When the user opens those tabs, the data
   renders without a loading state.
 - **AC-4** — Background prefetch requests do not block or delay foreground
   searches. A search triggered while a prefetch is running completes at normal
   speed.
-- **AC-5** — When an `UPSTREAM` error occurs, the error notice shows a live
-  countdown ("Retrying in 3 s…") that reflects the actual retry backoff, rather
-  than a static message. The countdown resets on each retry attempt and stops at 0
-  with "Retrying…" until the command resolves.
+- **AC-5** - While an `UPSTREAM` request is being retried, the error notice shows a
+  live countdown ("Retrying in 3 s…") that reflects the actual retry backoff, rather
+  than a static message. Per-attempt retry progress emitted by the Rust transport
+  resets the countdown on each retry attempt, stopping at 0 with "Retrying…"
+  until the next attempt resolves. After the final attempt fails, the command
+  resolves to a static error notice with no active countdown.
 - **AC-6** — Cache entries older than 24 hours are treated as stale and
   re-fetched on next access, not served as fresh.
 - **AC-7** — The disk cache is capped at 50 search entries, 200 detail entries,
-  and 200 gname list entries. The oldest entries by `fetched_at` are evicted when
-  a cap is reached.
+  and 200 gname list entries. The oldest entries by last-fetch timestamp
+  (`dataUpdatedAt`) are evicted when a cap is reached.
 
 ## Options considered
 
@@ -134,27 +138,41 @@ only new cost is the frontend cache layer.
 
 **Data model:**
 
+The cache is the persisted TanStack Query client state introduced by spec 0003,
+written by the plugin-store persister as one serialized blob:
+
 ```
-CacheEntry<T> {
-  key:        string   // identity key
-  data:       T        // full response payload
-  fetched_at: string   // ISO-8601 timestamp
-}
+Store file (in Tauri app data dir):
+  "superdrugeye-cache-query.json" -> { "superdrugeye.query.cache": "<serialized PersistQueryClient blob>" }
 
-Store files (one per data type, in Tauri app data dir):
-  "drugeye-cache-search.json"   → Record<string, CacheEntry<SearchOutput>>
-  "drugeye-cache-details.json"  → Record<string, CacheEntry<DrugDetails>>
-  "drugeye-cache-gname.json"    → Record<string, CacheEntry<GnameList>>
+Persisted blob:
+  {
+    buster: string,
+    timestamp: number,
+    clientState: {
+      mutations: [...],
+      queries: [{
+        queryKey: [path, { input?, type: "query" }],
+        state: { data, dataUpdatedAt, status, ... },
+        dehydratedAt: number
+      }]
+    }
+  }
 ```
 
-**Cache identity keys:**
+**Cache query keys (oRPC-generated):**
 
-| Data type    | Key formula                              |
-| ------------ | ---------------------------------------- |
-| Search       | `search:${term.toLowerCase()}:${button}` |
-| Details      | `details:${name}`                        |
-| Similars     | `gname:${gname}:geno`                    |
-| Alternatives | `gname:${gname}:alto`                    |
+| Data type    | Route             | Query key shape                                         |
+| ------------ | ----------------- | ------------------------------------------------------- |
+| Search       | `search`          | `[["search"], { input: { input: { term, button } }, type: "query" }]` |
+| Details      | `get_details`     | `[["get_details"], { input: { input: { name } }, type: "query" }]` |
+| Similars     | `get_similars`    | `[["get_similars"], { input: { input: { gname } }, type: "query" }]` |
+| Alternatives | `get_alternatives`| `[["get_alternatives"], { input: { input: { gname } }, type: "query" }]` |
+
+Implementation note: spec 0003 replaced the custom cache hooks described below
+with TanStack Query. The behavior in the acceptance criteria is unchanged, and
+the single-blob store above with its per-type eviction (`lib/cacheEviction.ts`) is
+the authoritative persistence model.
 
 **Cache constants (in `lib/constants.ts`):**
 
@@ -170,38 +188,44 @@ CACHE_MAX_GNAME = 200;
 ```rust
 pub struct AppState {
     pool: Mutex<Vec<DrugEyeClient>>,
+    retry_observer: RetryObserver,
 }
 
 impl AppState {
-    pub fn new(size: usize) -> Self {
-        Self { pool: Mutex::new(Vec::with_capacity(size)) }
+    pub fn new(size: usize, retry_observer: RetryObserver) -> Self {
+        Self {
+            pool: Mutex::new(Vec::with_capacity(size)),
+            retry_observer,
+        }
     }
 }
 
-// Command acquire/release pattern (no new public API):
-// 1. Lock mutex, pop last client (or create new one up to pool_size).
+// Command acquire/release pattern:
+// 1. Lock mutex, pop last client; if the pool is empty, create one with
+//    DrugEyeClient::new_with_retry_observer(retry_observer).
 // 2. Drop mutex guard.
 // 3. Run HTTP work with the client.
-// 4. Lock mutex, push client back.
+// 4. Lock mutex, push client back when the pool is below capacity.
 ```
 
 **New frontend modules:**
 
 | Module                       | Responsibility                                                                                                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hooks/useDiskCache.ts`      | Generic typed read/write/evict over `plugin-store`. Exposes `get<T>(key): CacheEntry<T> \| null`, `set<T>(key, data)`, `invalidate(key)`. Runs age check on `get`; runs count eviction on `set`.                                                             |
-| `hooks/useCachedResource.ts` | Wraps `useDiskCache` and the existing `api.*` fetch pattern. Returns `{ data, status, fetchedAt, isStale, retry }`. On mount: reads disk and sets `isStale = true` if entry exists; triggers background re-fetch; marks `isStale = false` on fresh response. |
+| `hooks/useDiskCache.ts`      | Superseded by spec 0003 (persister plus `lib/cacheEviction.ts`). Original responsibility: typed read/write/evict over `plugin-store`, age check on `get`, count eviction on `set`. |
+| `hooks/useCachedResource.ts` | Superseded by spec 0003 (`useQuery`). Original responsibility: serve stale disk data immediately, background re-fetch, `isStale` and `fetchedAt`. |
 
 **Changes to existing modules:**
 
 | Module            | Change                                                                                                                                                                                           |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `App.tsx`         | `useEffect` on `selectedRecord`: imperatively call `api.getDetails`, `api.getSimilars`, `api.getAlternatives` and write results to disk cache via `useDiskCache.set`; no UI update from prefetch |
-| `OverviewTab.tsx` | Switch `useResource` → `useCachedResource`; show stale badge when `isStale`                                                                                                                      |
-| `RelatedTab.tsx`  | Same switch                                                                                                                                                                                      |
-| `ErrorNotice.tsx` | Accept `retryBackoffMs?: number`; render live countdown when present                                                                                                                             |
-| `commands.rs`     | Replace `Mutex<Option<DrugEyeClient>>` with `Mutex<Vec<DrugEyeClient>>`; acquire/release pattern per command                                                                                     |
-| `lib.rs`          | Initialize `AppState::new(3)`                                                                                                                                                                    |
+| `App.tsx`         | `useEffect` on `selectedRecord`: prefetch `get_details`, `get_similars`, `get_alternatives` via `queryClient.prefetchQuery(orpc.*.queryOptions(...))`; no UI update from prefetch |
+| `OverviewTab.tsx` | `useQuery(orpc.get_details...)`; stale badge from `isStale` and `dataUpdatedAt`                                                                                                                  |
+| `RelatedTab.tsx`  | `useQuery(orpc.get_similars/get_alternatives...)`; same stale badge treatment                                                                                                                    |
+| `ErrorNotice.tsx` | Accept `retryProgress?: RetryProgress` from `useUpstreamRetry`; render a live per-attempt countdown when present                                                                                 |
+| `hooks/useUpstreamRetry.ts` | Listen for `upstream-retry` events and expose live per-operation retry progress (`attempt`, `maxAttempts`, `delayMs`, `receivedAt`)                                                    |
+| `commands.rs`     | Replace `Mutex<Option<DrugEyeClient>>` with `Mutex<Vec<DrugEyeClient>>` plus shared `RetryObserver`; acquire/run/release per command; no command-level retries                              |
+| `lib.rs`          | Initialize `AppState::new(3, retry_observer)` and emit `upstream-retry` events from the transport observer                                                                                       |
 | `dto.rs`          | Add `retry_backoff_ms: u64` to `RuntimeInfoDto`; populate from `config.retry_backoff.as_millis()`                                                                                                |
 | `rpc/contract.ts` | Add `retry_backoff_ms: z.number().int().nonnegative()` to `runtimeInfoSchema` and `RuntimeInfo` type                                                                                             |
 
@@ -209,28 +233,34 @@ impl AppState {
 
 | Action              | Value produced / displayed | Source                                                                                                                   |
 | ------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Cache read on mount | `data`                     | `plugin-store` entry for the key                                                                                         |
-| Cache read on mount | `fetchedAt`                | `CacheEntry.fetched_at` parsed to `Date`                                                                                 |
-| Cache read on mount | `isStale`                  | `Date.now() - fetchedAt.getTime() > CACHE_MAX_AGE_MS`                                                                    |
-| Cache write         | `fetched_at`               | `new Date().toISOString()` at write time                                                                                 |
-| Cache write         | `key`                      | identity key formula above                                                                                               |
-| Eviction            | entries to drop            | sort `Object.entries` by `fetched_at` ascending, drop oldest until count ≤ cap                                           |
-| Stale badge label   | text                       | `formatRelativeTime(fetchedAt.getTime())` from `lib/format.ts`                                                           |
-| Retry countdown     | initial value              | `retryBackoffMs / 1000` rounded; `retryBackoffMs` from `runtime_info` `retry_backoff_ms` (new field in `RuntimeInfoDto`) |
-| Retry countdown     | tick                       | `setInterval` decrementing by 1 each second                                                                              |
-| Pool acquire        | client                     | `pool.pop()` or `DrugEyeClient::new()` if pool empty and total < 3                                                       |
-| Pool release        | —                          | `pool.push(client)` after command completes or errors                                                                    |
+| Cache read on mount | `data`                     | TanStack Query hydrated entry from the persisted blob for the query key                                                  |
+| Cache read on mount | `dataUpdatedAt`            | Hydrated query state timestamp (`state.dataUpdatedAt`)                                                                   |
+| Cache read on mount | `isStale`                  | `useQuery` `isStale` (true while invalidated or older than `CACHE_MAX_AGE_MS`)                                           |
+| Cache write         | `dataUpdatedAt`            | TanStack Query timestamp written after each successful fetch                                                             |
+| Cache write         | `queryKey`                 | oRPC-generated query key (route path + serialized input)                                                                 |
+| Eviction            | entries to drop            | group `clientState.queries` by route; sort by `dataUpdatedAt`/`dehydratedAt` ascending; drop oldest until count ≤ cap    |
+| Stale badge label   | text                       | `formatRelativeTime(dataUpdatedAt)` from `lib/format.ts`                                                                 |
+| Retry countdown     | initial value              | Per-attempt retry event `delay_ms` from the Rust transport, exposed by `useUpstreamRetry`                                 |
+| Retry countdown     | tick                       | Recompute remaining delay; show `Retrying…` at 0 until the command resolves                                              |
+| Retry ownership     | retry attempts             | Rust HTTP transport (linear backoff, up to `max_attempts`); `QueryClient` sets `retry: false` to avoid a second retry loop |
+| Pool acquire        | client                     | `pool.pop()` or `DrugEyeClient::new_with_retry_observer(retry_observer)` if the pool is empty                            |
+| Pool release        | —                          | `pool.push(client)` after the command completes or errors when the pool is below capacity                             |
 
 **Key invariants:**
 
-- `useDiskCache.set` always runs eviction before writing, keeping store size within cap.
-- `useCachedResource` never shows a loading skeleton when stale data is available; it shows stale data immediately and updates in place.
+- The persister always runs eviction before writing and on hydration, keeping each route category within its cap.
+- Cached data stays visible with the stale badge while a background re-fetch runs; no loading skeleton replaces available data.
+- The active search is a live `useQuery` observer. Restoring on open and clicking a recent search both invalidate the hydrated query key, so cached output renders immediately with a stale badge while the observer refetches in the background.
+- Persist hydration keeps entries older than 24 hours (`maxAge: Infinity`) so the query-level age check shows them as stale and refetches them instead of silently discarding them.
+- TanStack Query retries are disabled (`retry: false`); the Rust transport retry loop with its per-attempt progress events is the single retry mechanism.
 - Pool `Mutex` is held only for the Vec operation (pop/push), never across the HTTP call.
 - A `DrugEyeClient` returned to the pool after an error is safe: the client refreshes hidden fields on every POST.
 
 **Security model:**
 
-All cache data is local to the machine and OS user, written to `%APPDATA%\com.drugeye.desktop\` by `plugin-store`. No compliance scope applies.
+All cache data is local to the machine and OS user, written to
+`%APPDATA%\com.superdrugeye.desktop\` by `plugin-store`. No compliance scope
+applies.
 
 **Configuration required:**
 
@@ -245,14 +275,20 @@ and are wired to the future settings page as a follow-up.
   loading skeleton appears. **AC-3**
 - Parallel fetch: start a search, immediately select a cached record (triggering
   prefetch), confirm search result arrives without extra delay. **AC-4**
-- Retry countdown: disconnect network, search, confirm countdown appears and ticks
-  down, reconnects and resolves. **AC-5**
-- Staleness: set `CACHE_MAX_AGE_MS` to 1 ms in test, read a cache entry, confirm
-  `isStale` is true. **AC-6**
-- Eviction: write 51 search entries, confirm only 50 remain and the oldest is gone.
-  **AC-7**
+- Retry countdown: disconnect network, search, confirm the countdown appears,
+  resets on each retry attempt, and the final error notice is static. **AC-5**
+- Staleness: age a cached entry's `dataUpdatedAt` past 24 hours, open the app, and
+  confirm the entry is treated as stale and refetched. **AC-6**
+- Eviction: seed more than 50 search, 200 detail, and 200 gname entries, open the
+  app, and confirm only the caps remain with the oldest entries gone. **AC-7**
 
-## Build plan
+## Build plan (historical; superseded by spec 0003)
+
+> Steps 2 through 8 record the original custom-hook implementation. Spec 0003
+> replaced `useDiskCache` and `useCachedResource` with TanStack Query's persisted
+> cache (`lib/persister.ts` plus `lib/cacheEviction.ts`), a live search `useQuery`
+> observer, and Rust transport retry events consumed by `useUpstreamRetry`. The
+> acceptance criteria and Feature design above are the current contract.
 
 1. [x] Add cache constants to `lib/constants.ts` (`CACHE_MAX_AGE_MS`, `CACHE_MAX_SEARCH`,
        `CACHE_MAX_DETAILS`, `CACHE_MAX_GNAME`). satisfies **AC-6**, **AC-7** (prerequisite).
@@ -302,8 +338,8 @@ and are wired to the future settings page as a follow-up.
 
 **Neutral**:
 
-- `useDiskCache` is generic and reusable for future caching needs (e.g. price
-  history from spec 0001 follow-up).
+- `useDiskCache` is superseded by spec 0003's TanStack Query persister; the
+  per-type eviction constants remain reusable if a settings page exposes them.
 - Cache constants in `lib/constants.ts` are ready for the settings page when that
   feature is built.
 
@@ -314,15 +350,18 @@ and are wired to the future settings page as a follow-up.
       them without a rebuild.
 - [ ] Add a "Clear cache" button to the settings page or sidebar source card for
       users who want to force a full re-fetch.
-- [ ] The retry countdown uses `runtime.data.retry_backoff` as a proxy for the
-      backoff interval, but the Rust client uses linear backoff with jitter; a future
-      improvement is to emit per-attempt timing through the IPC error payload.
+- [x] The retry countdown reflects live per-attempt progress: the Rust HTTP
+      transport emits an `upstream-retry` event for each scheduled retry with the
+      actual attempt, maximum attempts, and delay. The frontend listener resets the
+      countdown per attempt from the event delay; no separate fallback timer is
+      used. After the final failed attempt the command resolves to a static error
+      notice with no countdown.
 
 ## Migration plan
 
 **Strategy**: no migration needed.
 
 The existing `Mutex<Option<DrugEyeClient>>` is replaced in place. No live data is
-transformed. The cache store files are new; absence is treated as a cache miss on
-first open. Rolling back is a one-line revert to `Mutex<Option<DrugEyeClient>>` and
+transformed. The single cache store file is new; absence is treated as a cache miss
+on first open. Rolling back is a one-line revert to `Mutex<Option<DrugEyeClient>>` and
 removing the new cache hooks.

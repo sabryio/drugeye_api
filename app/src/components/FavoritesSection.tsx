@@ -3,12 +3,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import type { FavoriteRecord, FavoritesError } from "../hooks/useFavorites";
 import type { DrugRecord } from "../rpc/contract";
 import { recordKey } from "../lib/format";
+import { TrayButton } from "./ComparisonTray";
 
 interface FavoritesSectionProps {
   favorites: FavoriteRecord[];
   storeError: FavoritesError | null;
   onSelect: (record: DrugRecord) => void;
   onRemove: (record: DrugRecord) => void;
+  isInTray: (record: DrugRecord) => boolean;
+  onToggleTray: (record: DrugRecord) => void;
+  trayIsFull: boolean;
 }
 
 export function FavoritesSection({
@@ -16,6 +20,9 @@ export function FavoritesSection({
   storeError,
   onSelect,
   onRemove,
+  isInTray,
+  onToggleTray,
+  trayIsFull,
 }: FavoritesSectionProps) {
   return (
     <section
@@ -72,6 +79,13 @@ export function FavoritesSection({
                     </span>
                   ) : null}
                 </button>
+                <TrayButton
+                  isInTray={isInTray(fav.record)}
+                  isFull={trayIsFull}
+                  onToggle={() => onToggleTray(fav.record)}
+                  name={fav.record.name}
+                  size={12}
+                />
                 <Tooltip>
                   <TooltipTrigger
                     type="button"

@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../rpc/orpc";
 import { toErrorInfo, type DrugRecord } from "../lib/api";
 import { formatNumber, formatRelativeTime, recordKey } from "../lib/format";
+import { useUpstreamRetry } from "../hooks/useUpstreamRetry";
 import { EmptyState } from "./EmptyState";
-import { ErrorNotice } from "./ErrorNotice";
+import { ErrorNotice, RetryNotice } from "./ErrorNotice";
 
 type RelatedKind = "similars" | "alternatives";
 
@@ -115,11 +116,12 @@ export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
     enabled: active && kind === "alternatives" && Boolean(code),
   });
 
-  const { data: runtimeInfo } = useQuery(orpc.runtime_info.queryOptions());
-  const retryBackoffMs = runtimeInfo?.retry_backoff_ms;
-
   const resource = kind === "similars" ? similarsQuery : alternativesQuery;
   const isStale = resource.isStale && resource.dataUpdatedAt > 0;
+  const retryProgress = useUpstreamRetry(
+    kind === "similars" ? "get_similars" : "get_alternatives",
+    resource.isFetching,
+  );
 
   if (!code) {
     return (
@@ -170,16 +172,25 @@ export function RelatedTab({ kind, gname, active }: RelatedTabProps) {
         ) : null}
       </div>
 
-      {resource.status === "pending" ? <RelatedSkeleton /> : null}
+      {retryProgress && resource.status !== "success" ? (
+        <RetryNotice progress={retryProgress} compact />
+      ) : null}
 
-      {resource.status === "error" && resource.error ? (
+      {resource.status === "pending" && !retryProgress ? (
+        <RelatedSkeleton />
+      ) : null}
+
+      {resource.status === "error" && resource.error && !retryProgress ? (
         <ErrorNotice
           error={toErrorInfo(resource.error)}
           onRetry={() => void resource.refetch()}
           retryLabel={copy.errorRetry}
           compact
-          retryBackoffMs={retryBackoffMs}
         />
+      ) : null}
+
+      {resource.status === "success" && retryProgress ? (
+        <RetryNotice progress={retryProgress} compact />
       ) : null}
 
       {resource.status === "success" && records.length === 0 ? (

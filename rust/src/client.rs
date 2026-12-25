@@ -7,7 +7,7 @@
 use crate::application::DrugEyeService;
 use crate::domain::{DrugDetails, DrugRecord, ImageInfo, Result};
 use crate::factory::create_client;
-use crate::infrastructure::{DrugEyeConfig, RequestsDrugCatalog};
+use crate::infrastructure::{DrugEyeConfig, RequestsDrugCatalog, RetryObserver};
 
 /// Client for the DrugEye ASP.NET WebForms search application.
 pub struct DrugEyeClient {
@@ -24,6 +24,15 @@ impl DrugEyeClient {
     pub fn with_config(config: DrugEyeConfig) -> Result<Self> {
         Ok(Self {
             service: create_client(config)?,
+        })
+    }
+
+    /// Build a client from the environment that reports HTTP retry progress.
+    pub fn new_with_retry_observer(observer: RetryObserver) -> Result<Self> {
+        let catalog = crate::factory::create_catalog(DrugEyeConfig::from_env())?
+            .with_retry_observer(observer);
+        Ok(Self {
+            service: DrugEyeService::new(catalog),
         })
     }
 

@@ -50,6 +50,7 @@ function AppShell() {
     recent,
     performSearch,
     handleSelect,
+    selectRecord,
     handleRecent,
     handleExample,
     handleRetrySearch,
@@ -91,9 +92,13 @@ function AppShell() {
       const entry = resultEntries.find((candidate) =>
         recordMatches(candidate.record, record),
       );
-      handleSelect(entry ? entry.id : null);
+      if (entry) {
+        handleSelect(entry.id);
+      } else {
+        selectRecord(record);
+      }
     },
-    [resultEntries, handleSelect],
+    [resultEntries, handleSelect, selectRecord],
   );
 
   const openComparison = useCallback(() => {
@@ -169,6 +174,9 @@ function AppShell() {
           storeError={storeError}
           onSelectFavorite={handleSelectFavorite}
           onRemoveFavorite={remove}
+          isInTray={isInTray}
+          onToggleTray={toggleTray}
+          trayIsFull={isFull}
         />
 
         <main className="main">
@@ -239,6 +247,9 @@ function AppShell() {
                   output={search.output}
                   query={search.query}
                   error={search.error}
+                  isStale={search.isStale}
+                  dataUpdatedAt={search.dataUpdatedAt}
+                  isFetching={search.isFetching}
                   entries={resultEntries}
                   selectedValue={selectedValue}
                   onSelect={handleSelect}

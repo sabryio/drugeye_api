@@ -39,6 +39,9 @@ interface SidebarProps {
   storeError: FavoritesError | null;
   onSelectFavorite: (record: DrugRecord) => void;
   onRemoveFavorite: (record: DrugRecord) => void;
+  isInTray: (record: DrugRecord) => boolean;
+  onToggleTray: (record: DrugRecord) => void;
+  trayIsFull: boolean;
 }
 
 function RuntimeCard() {
@@ -133,6 +136,9 @@ export function Sidebar({
   storeError,
   onSelectFavorite,
   onRemoveFavorite,
+  isInTray,
+  onToggleTray,
+  trayIsFull,
 }: SidebarProps) {
   const { activeTab, setActiveTab } = useInspectorTab();
 
@@ -222,6 +228,9 @@ export function Sidebar({
         storeError={storeError}
         onSelect={onSelectFavorite}
         onRemove={onRemoveFavorite}
+        isInTray={isInTray}
+        onToggleTray={onToggleTray}
+        trayIsFull={trayIsFull}
       />
 
       <div className="sidebar-spacer" />
